@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/cupertino.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:time_flow/constants/app_colors.dart';
@@ -42,8 +44,15 @@ class Settings extends ChangeNotifier {
   /// The wallpaper can change while the app is in the background.
   Future<void> refreshSystemAccent() async {
     final accent = await SystemBridge.accent();
-    if (accent == null || accent == _systemAccent.toARGB32()) return;
-    _systemAccent = Color(accent);
+    if (accent == null) return;
+    // Android mutes wallpaper colours, which makes grey water. Bring the hue
+    // back, unless the wallpaper really is grey.
+    final hsl = HSLColor.fromColor(Color(accent));
+    final color = hsl.saturation < 0.1
+        ? Color(accent)
+        : hsl.withSaturation(math.max(hsl.saturation, 0.65)).toColor();
+    if (color == _systemAccent) return;
+    _systemAccent = color;
     notifyListeners();
   }
 

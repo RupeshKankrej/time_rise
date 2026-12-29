@@ -37,6 +37,8 @@ any seed, even one from a wallpaper:
 | shallow | light scattered in the water, surface glow |
 | deep | what colour survives going down through the water |
 
+- Android's wallpaper accent is muted, so its saturation is raised to at least
+  0.65 unless it is truly grey.
 - Palettes: System (default), Pool, Tea, Lime, Rose, Grape.
 - Each follows the phone's light or dark mode: white tile with dark paint, or
   dark tile with pale paint.
@@ -50,7 +52,7 @@ any seed, even one from a wallpaper:
   screen; they are never stretched. One line per unit, two digits per line, equal
   cells so the time does not shift as it counts.
 - Digits stand on tile lines, and their height is a whole number of tiles.
-- "TIME UP" uses weight 700.
+- "TIME UP" uses weight 650 and gets smaller rather than narrower than width 85.
 - Everything else is the system font in Material text styles.
 
 ## Water
@@ -69,10 +71,12 @@ All in `shaders/liquid.frag`, one pass.
 ## Controls
 
 - Three positions along the bottom: reset (only when paused or finished), the
-  main button, settings. The main button is solid ink; the others are drops of
-  glass.
+  main button, settings. The main button is solid ink; the others are wall
+  colour with a thin ink outline. Flat fills only: the water is the one shiny
+  thing. Reset is a word, not an icon.
 - While the timer runs, only pause and settings show.
-- Tap the time for exact hours, minutes and seconds. Presets show when stopped.
+- Tap the time for exact hours, minutes and seconds, typed or stepped with plus
+  and minus. Presets show when stopped.
 - Every flip has a button equivalent.
 
 ## Motion

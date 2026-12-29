@@ -197,6 +197,37 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('sets an exact time by typing or stepping', (tester) async {
+    await open(tester);
+    await tester.tapAt(const Offset(195, 300));
+    await tester.pumpAndSettle();
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(1), '0');
+    await tester.pump();
+    final set = find.widgetWithText(FilledButton, 'Set time');
+    expect(tester.widget<FilledButton>(set).onPressed, isNull); // zero
+    await tester.enterText(fields.at(1), '90');
+    await tester.tap(find.byTooltip('Seconds down'));
+    await tester.pump();
+    await tester.tap(set);
+    await tester.pumpAndSettle();
+    expect(settings.duration, const Duration(minutes: 90, seconds: 59));
+    await close(tester);
+  });
+
+  testWidgets('fits a narrow phone', (tester) async {
+    await open(tester);
+    tester.view.physicalSize = const Size(320, 568);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final last = find.textContaining('45');
+    expect(tester.getRect(last).right, lessThan(320));
+    await tester.tap(find.byIcon(Icons.tune_rounded));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await close(tester);
+  });
+
   testWidgets('largest text and reduced motion lay out cleanly', (
     tester,
   ) async {
@@ -213,6 +244,11 @@ void main() {
     await tester.tap(find.byIcon(Icons.tune_rounded));
     await tester.pumpAndSettle();
     expect(find.text('Settings'), findsOneWidget);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(195, 400));
+    await tester.pumpAndSettle();
+    expect(find.text('Set the time'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await close(tester);
   });

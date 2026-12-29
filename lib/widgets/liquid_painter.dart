@@ -61,7 +61,7 @@ class LiquidPainter extends CustomPainter {
     putColor(colors.ink);
     putColor(colors.shallow);
     putColor(colors.deep);
-    shader.setImageSampler(0, digits);
+    shader.setImageSampler(0, digits, filterQuality: FilterQuality.low);
     canvas.drawRect(Offset.zero & size, Paint()..shader = shader);
   }
 
@@ -129,7 +129,7 @@ TextPainter _fit(String text, double capHeight, double width, bool digit) {
         fontFamily: 'Anybody',
         fontSize: fontSize,
         fontVariations: [
-          ui.FontVariation('wght', digit ? 850 : 700),
+          ui.FontVariation('wght', digit ? 850 : 650),
           ui.FontVariation('wdth', axis),
         ],
       ),
@@ -147,14 +147,15 @@ TextPainter _fit(String text, double capHeight, double width, bool digit) {
     return w;
   }
 
-  double narrow = measure(50), wide = measure(150);
+  // Words get smaller rather than squeezed: narrow letters blur under water.
+  final tightest = digit ? 50.0 : 85.0;
+  double narrow = measure(tightest), wide = measure(150);
   if (narrow > width) {
-    fontSize *= width / narrow; // too long even at its narrowest
-    (narrow, wide) = (measure(50), measure(150));
+    fontSize *= width / narrow; // too long even so
+    (narrow, wide) = (measure(tightest), measure(150));
   }
-  final axis = (50 + 100 * (width * 0.98 - narrow) / (wide - narrow)).clamp(
-    50.0,
-    150.0,
-  );
+  final axis =
+      (tightest + (150 - tightest) * (width * 0.98 - narrow) / (wide - narrow))
+          .clamp(tightest, 150.0);
   return lay(text, axis);
 }

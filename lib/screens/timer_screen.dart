@@ -455,14 +455,16 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
       Theme.of(context).textTheme.titleSmall!.copyWith(color: colors.ink);
 
   Widget _presets(PoolColors colors) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 420),
       child: Row(
         children: [
           for (final minutes in _presetMinutes)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: _preset(colors, minutes),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: _preset(colors, minutes),
+              ),
             ),
         ],
       ),
@@ -489,11 +491,11 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
         child: InkWell(
           onTap: () => _select(duration),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 52, minHeight: 52),
+            constraints: const BoxConstraints(minHeight: 52),
             child: Center(
               widthFactor: 1,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
+                padding: const EdgeInsets.symmetric(vertical: 4),
                 child: Text.rich(
                   TextSpan(
                     text: '$minutes',
@@ -531,17 +533,26 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
     };
     final canReset = phase == TimerPhase.paused || phase == TimerPhase.finished;
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        if (canReset)
-          PoolButton(
-            icon: Icons.stop_rounded,
-            label: 'Reset',
-            colors: colors,
-            onPressed: _reset,
-          )
-        else
-          const SizedBox.square(dimension: 52),
+        Expanded(
+          child: canReset
+              ? Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(52, 52),
+                      foregroundColor: colors.ink,
+                      backgroundColor: colors.wall.withValues(alpha: 0.88),
+                      side: BorderSide(
+                        color: colors.ink.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    onPressed: _reset,
+                    child: const Text('Reset'),
+                  ),
+                )
+              : const SizedBox(),
+        ),
         PoolButton(
           icon: icon,
           label: label,
@@ -549,11 +560,16 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
           onPressed: action,
           primary: true,
         ),
-        PoolButton(
-          icon: Icons.tune_rounded,
-          label: 'Settings',
-          colors: colors,
-          onPressed: _openSettings,
+        Expanded(
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: PoolButton(
+              icon: Icons.tune_rounded,
+              label: 'Settings',
+              colors: colors,
+              onPressed: _openSettings,
+            ),
+          ),
         ),
       ],
     );

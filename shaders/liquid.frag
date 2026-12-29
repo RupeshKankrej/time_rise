@@ -71,7 +71,7 @@ vec3 tiles(vec2 p) {
   vec2 lean = vec2(hash(id + 3.1), hash(id + 7.7)) - 0.5;
   c *= 1.0 + mix(0.07, 0.22, uDark) * dot(f - 0.5, lean * 2.0 + vec2(-0.5, -0.7));
   float bevel = smoothstep(3.4, 1.6, e) * smoothstep(0.9, 1.6, e);
-  c += mix(0.10, 0.07, uDark) * bevel * step(f.y, 0.5);
+  c += mix(0.10, 0.07, uDark) * bevel * smoothstep(0.7, 0.0, f.y);
   vec3 grout = uWall * mix(0.80, 0.50, uDark);
   return mix(grout, c, smoothstep(0.7, 1.7, e)) * mix(1.05, 0.92, p.y / uSize.y);
 }
@@ -102,73 +102,95 @@ float bubbles(vec2 p) {
   return light;
 }
 
+// dry wall, with light thrown up from the water
+vec3 dryWall(vec2 p, float rear) {
+  float d = max(rear - p.y, 0.0);
+  vec3 col = back(p);
+  col += uShallow * caustic(vec2(p.x * 0.012, p.y * 0.007 + 1.0), uTime) *
+         mix(0.16, 0.10, uDark) * exp(-d / 90.0);
+  return col * (1.0 - 0.10 * exp(-d / 9.0));
+}
+
+// the surface itself, seen from above
+vec3 waterTop(vec2 p, float rear, float front, vec3 absorb) {
+  float z = clamp((front - p.y) / (front - rear), 0.0, 1.0);
+  float bump = 0.13 * cos(p.x * 0.045 + uTime * 1.1 + z * 2.5) +
+               0.10 * cos(p.x * 0.083 - uTime * 1.6 + z * 4.0) +
+               0.06 * cos(p.x * 0.151 + uTime * 2.1 - z * 3.0);
+  vec3 sky = mix(mix(uWall, vec3(1), 0.55), mix(uWall, uShallow, 0.45), uDark);
+  vec3 through = back(p + vec2(bump * 26.0, 18.0 * (1.0 - z))) *
+                 exp(-absorb * 0.35) + uShallow * 0.12;
+  vec3 mirror = mix(sky, back(vec2(p.x + bump * 36.0, 2.0 * rear - p.y - 4.0)), 0.55);
+  vec3 col = mix(through, mirror, clamp(mix(0.20, 0.78, pow(z, 1.4)) + bump * 0.7, 0.0, 1.0));
+  // glints: long and soft, fading at both edges of the band
+  col += mix(uShallow, vec3(1), 0.75) * smoothstep(0.13, 0.29, bump) *
+         4.0 * z * (1.0 - z) * mix(0.55, 0.35, uDark);
+  return col * (1.0 - 0.20 * smoothstep(0.88, 1.0, z));
+}
+
+vec3 underWater(vec2 p, float front, float edge, vec3 absorb) {
+  float depth = max(p.y - front, 0.0);
+  vec2 n = vec2(noise(p * 0.020 + vec2(uTime * 0.25, 0.0)),
+                noise(p * 0.024 + vec2(4.0, uTime * 0.2))) - 0.5;
+  vec2 bend = n * 12.0 + 2.0 * exp(-depth / 420.0) *
+      vec2(sin(p.y * 0.055 + uTime * 1.3), cos(p.x * 0.045 - uTime * 1.1));
+  vec2 r = p + bend;
+  r.x = (r.x - uSize.x * 0.5) * 0.97 + uSize.x * 0.5;  // water magnifies
+  r.y -= 7.0 * smoothstep(0.0, 30.0, depth);
+
+  float net = caustic(r * vec2(0.0085, 0.0100) + n * 0.10, uTime);
+  float fade = 0.35 + 0.65 * exp(-depth / 520.0);
+  vec3 bottom = back(r);
+  bottom *= 0.86 + 0.50 * net * fade;
+  bottom += uShallow * net * fade * 0.20 * uDark;
+
+  float path = 0.30 + depth / mix(900.0, 1500.0, uDark);
+  vec3 col = bottom * exp(-absorb * path * mix(0.95, 0.65, uDark));
+  col += uShallow * (1.0 - exp(-path * 0.9)) * mix(0.30, 0.52, uDark) *
+         mix(1.0, 0.45, clamp(depth / 700.0, 0.0, 1.0));
+
+  // shafts of light falling from the surface
+  float s = p.x + depth * 0.32;
+  float shaft = noise(vec2(s * 0.030 + uTime * 0.05, uTime * 0.13)) *
+                noise(vec2(s * 0.075 - uTime * 0.07, 3.0));
+  col += uShallow * smoothstep(0.18, 0.62, shaft) * 0.26 * exp(-depth / 210.0);
+
+  col += mix(uShallow, vec3(1), 0.6) * bubbles(p) * 0.45 * step(8.0, depth);
+  col *= 1.0 - 0.30 * exp(-edge / 16.0);
+
+  col *= 1.0 - 0.42 * exp(-depth / 3.2);  // dark line under the surface
+  col += mix(uShallow, vec3(1), 0.7) * 0.75 * smoothstep(1.9, 0.2, depth);
+  col += uShallow * 0.22 * exp(-depth / 26.0);
+  return col;
+}
+
 void main() {
   vec2 p = FlutterFragCoord().xy;
   float edge = min(p.x, uSize.x - p.x);
   float climb = 9.0 * exp(-edge / 7.0);  // water climbs the glass at the sides
   float front = surfaceAt(p.x, 0.0) - climb;
   float rear = surfaceAt(p.x, 1.0) - climb * 0.4;
-  vec3 col;
+  vec3 absorb = -log(clamp(uDeep, 0.03, 0.97));
 
-  if (p.y < rear) {
-    // dry wall, with light thrown up from the water
-    col = back(p);
-    float d = rear - p.y;
-    col += uShallow * caustic(vec2(p.x * 0.012, p.y * 0.007 + 1.0), uTime) *
-           mix(0.16, 0.10, uDark) * exp(-d / 90.0);
-    col *= 1.0 - 0.10 * exp(-d / 9.0);
-  } else {
-    vec3 absorb = -log(clamp(uDeep, 0.03, 0.97));
-    if (p.y < front) {
-      // the surface itself, seen from above
-      float z = (front - p.y) / (front - rear);
-      vec2 q = vec2(p.x * 0.018, z * 1.5);
-      vec2 move = vec2(uTime * 0.5, uTime * 0.2);
-      float a = noise(q * 1.3 + move) + 0.5 * noise(q * 3.1 - move);
-      q.x += 0.12;
-      float bump = noise(q * 1.3 + move) + 0.5 * noise(q * 3.1 - move) - a;
-      vec3 sky = mix(mix(uWall, vec3(1), 0.55), mix(uWall, uShallow, 0.45), uDark);
-      vec3 through = back(p + vec2(bump * 26.0, 18.0 * (1.0 - z))) *
-                     exp(-absorb * 0.35) + uShallow * 0.12;
-      vec3 mirror = mix(sky, back(vec2(p.x + bump * 36.0, 2.0 * rear - p.y - 4.0)), 0.55);
-      col = mix(through, mirror, clamp(mix(0.20, 0.78, pow(z, 1.4)) + bump * 0.7, 0.0, 1.0));
-      col += smoothstep(0.09, 0.24, bump) * mix(0.5, 0.35, uDark);
-      col *= 1.0 - 0.20 * smoothstep(0.88, 1.0, z);
-    } else {
-      float depth = p.y - front;
-      vec2 n = vec2(noise(p * 0.020 + vec2(uTime * 0.25, 0.0)),
-                    noise(p * 0.024 + vec2(4.0, uTime * 0.2))) - 0.5;
-      vec2 bend = n * 12.0 + 2.0 * exp(-depth / 420.0) *
-          vec2(sin(p.y * 0.055 + uTime * 1.3), cos(p.x * 0.045 - uTime * 1.1));
-      vec2 r = p + bend;
-      r.x = (r.x - uSize.x * 0.5) * 0.97 + uSize.x * 0.5;  // water magnifies
-      r.y -= 7.0 * smoothstep(0.0, 30.0, depth);
-
-      float net = caustic(r * vec2(0.0085, 0.0100) + n * 0.10, uTime);
-      float fade = 0.35 + 0.65 * exp(-depth / 520.0);
-      vec3 bottom = back(r);
-      bottom *= 0.86 + 0.50 * net * fade;
-      bottom += uShallow * net * fade * 0.20 * uDark;
-
-      float path = 0.30 + depth / mix(900.0, 1500.0, uDark);
-      col = bottom * exp(-absorb * path * mix(0.95, 0.65, uDark));
-      col += uShallow * (1.0 - exp(-path * 0.9)) * mix(0.30, 0.52, uDark) *
-             mix(1.0, 0.45, clamp(depth / 700.0, 0.0, 1.0));
-
-      // shafts of light falling from the surface
-      float s = p.x + depth * 0.32;
-      float shaft = noise(vec2(s * 0.030 + uTime * 0.05, uTime * 0.13)) *
-                    noise(vec2(s * 0.075 - uTime * 0.07, 3.0));
-      col += uShallow * smoothstep(0.18, 0.62, shaft) * 0.26 * exp(-depth / 210.0);
-
-      col += mix(uShallow, vec3(1), 0.6) * bubbles(p) * 0.45 * step(8.0, depth);
-      col *= 1.0 - 0.30 * exp(-edge / 16.0);
-
-      col *= 1.0 - 0.42 * exp(-depth / 3.2);  // dark line under the surface
-      col += mix(uShallow, vec3(1), 0.7) * 0.75 * smoothstep(1.9, 0.2, depth);
-      col += uShallow * 0.22 * exp(-depth / 26.0);
-    }
+  // Each part is only worked out where it shows, plus a sliver at the borders
+  // to blend them smoothly.
+  const float SOFT = 0.5;
+  vec3 col = vec3(0);
+  if (p.y < rear + SOFT) col = dryWall(p, rear);
+  if (p.y > rear - SOFT && p.y < front + SOFT) {
+    col = mix(col, waterTop(p, rear, front, absorb),
+              smoothstep(rear - SOFT, rear + SOFT, p.y));
   }
+  if (p.y > front - SOFT) {
+    col = mix(col, underWater(p, front, edge, absorb),
+              smoothstep(front - SOFT, front + SOFT, p.y));
+  }
+
+  // Too bright to show: keep the hue and move toward white, instead of
+  // clipping one channel at a time, which tints highlights pink.
+  float peak = max(col.r, max(col.g, col.b));
+  if (peak > 1.0) col = mix(col / peak, vec3(1), min((peak - 1.0) * 0.8, 0.7));
+
   col += (hash(p) - 0.5) / 160.0;  // dither, against banding
   fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }

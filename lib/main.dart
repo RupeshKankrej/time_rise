@@ -107,6 +107,7 @@ class _TurnWithPhone extends StatelessWidget {
                     : media.copyWith(
                         padding: turned(media.padding),
                         viewPadding: turned(media.viewPadding),
+                        viewInsets: turned(media.viewInsets),
                       ),
                 child: child!,
               ),
