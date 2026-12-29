@@ -23,6 +23,9 @@ class MainActivity : FlutterActivity() {
                             getColor(android.R.color.system_accent1_500)
                         else null
                     )
+                    "rotation" -> result.success(
+                        @Suppress("DEPRECATION") windowManager.defaultDisplay.rotation
+                    )
                     else -> result.notImplemented()
                 }
             }

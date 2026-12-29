@@ -16,6 +16,7 @@ The time is painted on a sunlit wall and water rises over it as the seconds pass
 * **⏱️ Accurate:** The countdown follows the clock, so slow frames cannot make it drift.
 * **🎨 Palettes:** Matches your Android wallpaper colour or iPhone's system blue by default, with eight more in settings, each running through two hues. The digits change colour where the water covers them. All follow light and dark mode.
 * **➕ Overtime:** Optionally keeps counting after zero.
+* **📐 Phones and tablets:** Tablets get landscape and portrait layouts of their own.
 * **📳 Vibrates at zero**, and keeps the screen on while the timer runs.
 * **♿ Accessible:** Supports screen readers, large text and reduced motion, with digit contrast checked by tests.
 
@@ -36,7 +37,8 @@ lib/
 ├── screens/timer_screen.dart   # The screen: sensor, frames, layout
 ├── utils/
 │   ├── flow_timer.dart         # Countdown measured against the clock
-│   ├── flip_detector.dart      # Tells when the phone is turned over
+│   ├── flip_detector.dart      # Tells when the phone or tablet is turned over
+│   ├── form_factor.dart        # Phone or tablet
 │   ├── water_physics.dart      # Sloshing as standing waves
 │   ├── settings.dart           # What is remembered between launches
 │   ├── system_bridge.dart      # Wallpaper colour and keeping the screen on

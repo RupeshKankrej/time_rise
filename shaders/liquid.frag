@@ -83,7 +83,8 @@ vec3 wall(vec2 p) {
   vec2 fromLight = (p - uSize * vec2(0.18, 0.12)) / (uSize * vec2(1.3, 1.0));
   float light = smoothstep(1.25, -0.1, length(fromLight));
   vec3 c = uWall * mix(mix(0.84, 0.70, uDark), mix(1.06, 1.55, uDark), light);
-  float across = p.x * 0.8 + p.y * 0.42;
+  // the same few bars on any screen, not more on a bigger one
+  float across = (p.x * 0.8 + p.y * 0.42) * 860.0 / max(uSize.x, uSize.y);
   float bars = smoothstep(0.0, 34.0, abs(mod(across, 230.0) - 115.0) - 7.0);
   return c * mix(mix(0.93, 0.80, uDark), 1.02, bars);
 }

@@ -11,6 +11,7 @@ class PoolButton extends StatelessWidget {
     required this.colors,
     required this.onPressed,
     this.primary = false,
+    this.scale = 1,
   });
 
   final IconData icon;
@@ -18,10 +19,11 @@ class PoolButton extends StatelessWidget {
   final PoolColors colors;
   final VoidCallback onPressed;
   final bool primary;
+  final double scale;
 
   @override
   Widget build(BuildContext context) {
-    final size = primary ? 80.0 : 52.0;
+    final size = (primary ? 80.0 : 52.0) * scale;
     return Tooltip(
       message: label,
       excludeFromSemantics: true,
@@ -53,7 +55,7 @@ class PoolButton extends StatelessWidget {
                 dimension: size,
                 child: Icon(
                   icon,
-                  size: primary ? 40 : 24,
+                  size: size / 2.1,
                   color: primary ? colors.wall : colors.ink,
                 ),
               ),

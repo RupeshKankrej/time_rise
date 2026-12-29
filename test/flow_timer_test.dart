@@ -80,6 +80,34 @@ void main() {
     expect(flip.isUpsideDown, isFalse);
   });
 
+  test('TurnOverDetector: half turns count, quarter turns do not', () {
+    final turn = TurnOverDetector();
+    var at = DateTime(2026);
+    bool feel(double x, double y, [int ms = 20]) {
+      at = at.add(Duration(milliseconds: ms));
+      return turn.update(x, y, at);
+    }
+
+    expect(feel(9.8, 0), isFalse); // held in landscape
+    expect(feel(0, 0.5), isFalse); // passes flat
+    expect(feel(-9.8, 0), isTrue); // turned over
+    expect(feel(-9.8, 0, 5000), isFalse);
+
+    expect(feel(0, 9.8), isFalse); // to portrait, and rests there
+    expect(feel(0, 9.8, 2500), isFalse);
+    expect(feel(-9.8, 0, 1000), isFalse); // back to landscape is no flip
+    expect(feel(0, 9.8, 100), isFalse);
+    expect(feel(0, -9.8, 100), isTrue); // over, from portrait
+  });
+
+  test('toScreenAxes keeps gravity pointing down the screen', () {
+    // The sensor reading when the tablet is upright in each rotation.
+    expect(toScreenAxes(0, 9.8, 0), (0, 9.8));
+    expect(toScreenAxes(9.8, 0, 1), (0, 9.8));
+    expect(toScreenAxes(0, -9.8, 2), (0, 9.8));
+    expect(toScreenAxes(-9.8, 0, 3), (0, 9.8));
+  });
+
   group('WaterPhysics', () {
     test('tilting is continuous, then settles level with the ground', () {
       final water = WaterPhysics();

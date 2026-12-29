@@ -3,11 +3,17 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:time_flow/screens/timer_screen.dart';
+import 'package:time_flow/utils/form_factor.dart';
 import 'package:time_flow/utils/settings.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+  // Phones stay upright and the app turns itself. Tablets rotate freely; the
+  // screen sets this again once its size is certain.
+  final view = WidgetsBinding.instance.platformDispatcher.views.first;
+  if (!isTabletSize(view.physicalSize / view.devicePixelRatio)) {
+    SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+  }
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   final (settings, liquid) = await (
     Settings.load(),

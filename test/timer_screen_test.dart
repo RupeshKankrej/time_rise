@@ -24,6 +24,8 @@ void main() {
     WidgetTester tester, {
     Map<String, Object> saved = const {'showButtons': true},
     MediaQueryData? media,
+    Size size = const Size(390, 844),
+    int Function()? rotation,
   }) async {
     SharedPreferences.setMockInitialValues(saved);
     phone = StreamController.broadcast();
@@ -33,9 +35,9 @@ void main() {
     // Left unanswered, a platform call never completes in a widget test.
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('time_flow/system'),
-      (call) async => null,
+      (call) async => call.method == 'rotation' ? rotation?.call() : null,
     );
-    tester.view.physicalSize = const Size(390, 844);
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final liquid = (await tester.runAsync(
@@ -254,6 +256,63 @@ void main() {
     expect(tester.getRect(last).right, lessThan(320));
     await tester.tap(find.byIcon(Icons.tune_rounded));
     await settle(tester);
+    expect(tester.takeException(), isNull);
+    await close(tester);
+  });
+
+  testWidgets('a tablet turned over restarts once, however it rotates', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    var rotation = 1; // landscape: gravity is on the sensor's x axis
+    await open(
+      tester,
+      saved: {},
+      size: const Size(1292, 914),
+      rotation: () => rotation,
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('Turn your tablet over'), findsOneWidget);
+    final settingsButton = tester.getRect(find.byIcon(Icons.tune_rounded));
+    expect(settingsButton.right, greaterThan(1292 - 60)); // in the corner
+    expect(
+      tester.getCenter(find.textContaining('10')).dy,
+      closeTo(settingsButton.center.dy, 1),
+    );
+    Future<void> feel(double x, double y) async {
+      now = now.add(const Duration(milliseconds: 300));
+      await tilt(tester, x, y);
+    }
+
+    await feel(9.8, 0);
+    await feel(9.8, 0);
+    expect(find.bySemanticsLabel('1 minute'), findsWidgets);
+
+    // Turned over; the system turns the picture shortly after.
+    await feel(-9.8, 0);
+    expect(find.bySemanticsLabel('1 minute left'), findsOneWidget);
+    rotation = 3;
+    for (int i = 0; i < 20; i++) {
+      await feel(-9.8, 0);
+    }
+    expect(upsideDown.value, isFalse);
+    expect(find.bySemanticsLabel('54 seconds left'), findsOneWidget);
+
+    // Turned over with the system's rotation locked: the app turns it.
+    for (int i = 0; i < 20; i++) {
+      await feel(9.8, 0);
+    }
+    expect(upsideDown.value, isTrue);
+    expect(find.bySemanticsLabel('55 seconds left'), findsOneWidget);
+    await close(tester);
+    semantics.dispose();
+  });
+
+  testWidgets('tablet portrait and settings lay out cleanly', (tester) async {
+    await open(tester, size: const Size(914, 1292));
+    await tester.tap(find.byIcon(Icons.tune_rounded));
+    await settle(tester);
+    expect(find.text('Settings'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await close(tester);
   });

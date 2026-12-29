@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 
-/// The two things Flutter has no API for.
+/// The few things Flutter has no API for.
 class SystemBridge {
   static const _channel = MethodChannel('time_flow/system');
 
@@ -9,6 +9,9 @@ class SystemBridge {
 
   /// The system accent colour, or null where the system does not share one.
   static Future<int?> accent() => _call<int>('accent');
+
+  /// How far the screen is rotated from the sensor's axes, in quarter turns.
+  static Future<int?> rotation() => _call<int>('rotation');
 
   static Future<T?> _call<T>(String method, [Object? argument]) async {
     try {

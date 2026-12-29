@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:time_flow/constants/app_colors.dart';
+import 'package:time_flow/utils/form_factor.dart';
 import 'package:time_flow/utils/settings.dart';
 
 /// [onFlip] is given only when the phone has no motion sensor.
@@ -72,7 +73,7 @@ class _SettingsSheet extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             Text(
-              '${theme.platform == TargetPlatform.android ? 'System matches your wallpaper.' : 'System is the iPhone’s own blue.'}'
+              '${theme.platform == TargetPlatform.android ? 'System matches your wallpaper.' : 'System is Apple’s standard blue.'}'
               ' Every colour follows light and dark mode.',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
@@ -89,8 +90,9 @@ class _SettingsSheet extends StatelessWidget {
             SwitchListTile.adaptive(
               contentPadding: EdgeInsets.zero,
               title: const Text('Show play and pause'),
-              subtitle: const Text(
-                'When off, turn the phone over to start and restart',
+              subtitle: Text(
+                'When off, turn the ${deviceName(context)} over to start and '
+                'restart',
               ),
               value: settings.showButtons,
               onChanged: (value) => settings.showButtons = value,
@@ -98,7 +100,7 @@ class _SettingsSheet extends StatelessWidget {
             if (flip != null)
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Flip the phone'),
+                title: Text('Flip the ${deviceName(context)}'),
                 subtitle: const Text(
                   'No motion sensor found. Flip from here, and drag sideways '
                   'on the water to tilt it.',

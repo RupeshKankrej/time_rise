@@ -17,6 +17,7 @@ The phone itself is the vessel. Tilt it and the liquid moves; flip it and the ti
 
 ## Capabilities and Constraints
 - Flutter app for iPhone and Android phones, locked to portrait; the content turns with the phone when it is flipped.
+- Also tablets, in landscape and portrait, rotating with the system.
 - Accelerometer drives tilt and flip. It must stay usable without one (simulators).
 - The liquid level tracks elapsed time.
 - At zero: vibrate and wait. Counting overtime is an option in settings, off by default.

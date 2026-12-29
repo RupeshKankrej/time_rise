@@ -11,6 +11,7 @@ import 'package:sensors_plus/sensors_plus.dart';
 import 'package:time_flow/constants/app_colors.dart';
 import 'package:time_flow/utils/flip_detector.dart';
 import 'package:time_flow/utils/flow_timer.dart';
+import 'package:time_flow/utils/form_factor.dart';
 import 'package:time_flow/utils/settings.dart';
 import 'package:time_flow/utils/system_bridge.dart';
 import 'package:time_flow/utils/time_helper.dart';
@@ -69,6 +70,16 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
     ..select(widget.settings.duration);
   final Water _water = Water();
   final FlipDetector _flip = FlipDetector();
+
+  // Tablets rotate with the system, so there the two parts of a flip are
+  // separate: turning it over restarts, and the picture is turned only if the
+  // system does not do it.
+  static const _systemTurnTime = Duration(milliseconds: 1200);
+  bool _tablet = false;
+  final TurnOverDetector _turnOver = TurnOverDetector();
+  int _rotation = 0;
+  DateTime? _rotationAsked;
+  DateTime? _upsideDownSince;
   late final ui.FragmentShader _shader = widget.liquid.fragmentShader();
 
   StreamSubscription<AccelerometerEvent>? _sensor;
@@ -102,6 +113,13 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _reduceMotion = reduceMotion(context);
+    final size = MediaQuery.sizeOf(context);
+    if (!size.isEmpty) {
+      _tablet = isTabletSize(size);
+      SystemChrome.setPreferredOrientations(
+        _tablet ? DeviceOrientation.values : [DeviceOrientation.portraitUp],
+      );
+    }
     _wake();
   }
 
@@ -152,17 +170,49 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
 
   void _onAccelerometer(AccelerometerEvent event) {
     _hasSensor = true;
-    if (_flip.update(event.y)) _onFlip(_flip.isUpsideDown);
-    // The screen content is turned when upside down, so left and right swap.
-    final x = _flip.isUpsideDown ? -event.x : event.x;
+    if (_tablet) _askRotation(event.timestamp);
+    var (x, y) = toScreenAxes(event.x, event.y, _tablet ? _rotation : 0);
+    if (_tablet) {
+      if (_turnOver.update(event.x, event.y, event.timestamp)) _onTurnedOver();
+      _turnPicture(y, event.timestamp);
+    } else if (_flip.update(y)) {
+      _onFlip(_flip.isUpsideDown);
+    }
+    // The picture is turned when upside down, so left and right swap.
+    if (widget.upsideDown.value) x = -x;
     // Real water lies level: the slope is x / y. Lying flat, y is near zero
     // and says nothing, hence the floor.
-    _sensorSlope = (x / math.max(event.y.abs(), 5)).clamp(-0.6, 0.6);
+    _sensorSlope = (x / math.max(y.abs(), 5)).clamp(-0.6, 0.6);
     if ((_targetSlope - _water.physics.slope).abs() > 0.012) _wake();
+  }
+
+  /// The system does not announce half turns, so ask a few times a second.
+  void _askRotation(DateTime now) {
+    final asked = _rotationAsked;
+    if (asked != null && now.difference(asked).inMilliseconds < 200) return;
+    _rotationAsked = now;
+    SystemBridge.rotation().then((turns) => _rotation = turns ?? 0);
+  }
+
+  void _turnPicture(double y, DateTime now) {
+    final down = widget.upsideDown.value;
+    if (y > 1) {
+      _upsideDownSince = null;
+      if (down) widget.upsideDown.value = false;
+    } else if (y < -4 && !down) {
+      final since = _upsideDownSince ??= now;
+      if (now.difference(since) > _systemTurnTime) {
+        widget.upsideDown.value = true;
+      }
+    }
   }
 
   void _onFlip(bool upsideDown) {
     widget.upsideDown.value = upsideDown;
+    _onTurnedOver();
+  }
+
+  void _onTurnedOver() {
     widget.settings.markFlipHintSeen();
     HapticFeedback.mediumImpact();
     _restart();
@@ -336,12 +386,14 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
         body: LayoutBuilder(
           builder: (context, constraints) {
             final size = constraints.biggest;
-            final side = math.max(size.width * 0.07, size.width / 2 - 260);
+            final side = size.width * 0.07;
             final area = Rect.fromLTRB(
               side,
               media.padding.top + 56,
               size.width - side,
-              size.height - media.padding.bottom - 190,
+              size.height -
+                  media.padding.bottom -
+                  (_tablet && !_showButtons ? 130 : 190),
             );
             return Stack(
               fit: StackFit.expand,
@@ -393,9 +445,8 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
                       children: [
                         _top(colors, phase),
                         const Spacer(),
-                        if (phase == TimerPhase.idle ||
-                            phase == TimerPhase.finished)
-                          _presets(colors),
+                        // Between the other controls when there is room.
+                        if (!_presetsInRow) _presets(colors, phase),
                         const SizedBox(height: 20),
                         _controls(colors, phase),
                       ],
@@ -441,7 +492,8 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
           const SizedBox(width: 10),
           Flexible(
             child: Text(
-              'Turn your phone over to start. Turn it again to restart.',
+              'Turn your ${deviceName(context)} over to start. '
+              'Turn it again to restart.',
               style: _plaqueText(colors),
             ),
           ),
@@ -458,9 +510,24 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
   TextStyle _plaqueText(PoolColors colors) =>
       Theme.of(context).textTheme.titleSmall!.copyWith(color: colors.ink);
 
-  Widget _presets(PoolColors colors) {
+  /// Off by default: flipping is the control. A screen reader user cannot be
+  /// expected to flip, and a paused timer must always offer a way on.
+  bool get _showButtons =>
+      widget.settings.showButtons ||
+      _timer.phase == TimerPhase.paused ||
+      MediaQuery.accessibleNavigationOf(context);
+
+  bool get _presetsInRow => _tablet && !_showButtons;
+
+  /// Tablets are read and tapped from further away.
+  double get _controlScale => _tablet ? 1.3 : 1;
+
+  Widget _presets(PoolColors colors, TimerPhase phase) {
+    if (phase != TimerPhase.idle && phase != TimerPhase.finished) {
+      return const SizedBox.shrink();
+    }
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 420),
+      constraints: BoxConstraints(maxWidth: 420 * _controlScale),
       child: Row(
         children: [
           for (final minutes in _presetMinutes)
@@ -495,7 +562,7 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
         child: InkWell(
           onTap: () => _select(duration),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 52),
+            constraints: BoxConstraints(minHeight: 52 * _controlScale),
             child: Center(
               widthFactor: 1,
               child: Padding(
@@ -503,18 +570,17 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
                 child: Text.rich(
                   TextSpan(
                     text: '$minutes',
-                    style: text.titleMedium!.copyWith(
-                      color: color,
-                      fontWeight: FontWeight.w700,
-                      height: 1.1,
-                    ),
+                    style: (_tablet ? text.titleLarge : text.titleMedium)!
+                        .copyWith(
+                          color: color,
+                          fontWeight: FontWeight.w700,
+                          height: 1.1,
+                        ),
                     children: [
                       TextSpan(
                         text: '\nmin',
-                        style: text.labelSmall!.copyWith(
-                          color: color,
-                          height: 1.1,
-                        ),
+                        style: (_tablet ? text.labelLarge : text.labelSmall)!
+                            .copyWith(color: color, height: 1.1),
                       ),
                     ],
                   ),
@@ -535,14 +601,8 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
       TimerPhase.paused => (Icons.play_arrow_rounded, 'Resume', _start),
       TimerPhase.finished => (Icons.replay_rounded, 'Start again', _restart),
     };
-    // Off by default: flipping is the control. A screen reader user cannot be
-    // expected to flip, and a paused timer must always offer a way on.
-    final showButtons =
-        widget.settings.showButtons ||
-        phase == TimerPhase.paused ||
-        MediaQuery.accessibleNavigationOf(context);
     final canReset =
-        showButtons &&
+        _showButtons &&
         (phase == TimerPhase.paused || phase == TimerPhase.finished);
     return Row(
       children: [
@@ -552,7 +612,7 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
                   alignment: Alignment.centerLeft,
                   child: OutlinedButton(
                     style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(52, 52),
+                      minimumSize: Size.square(52 * _controlScale),
                       foregroundColor: colors.ink,
                       backgroundColor: colors.wall.withValues(alpha: 0.88),
                       side: BorderSide(
@@ -565,8 +625,11 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
                 )
               : const SizedBox(),
         ),
-        if (showButtons)
+        if (_presetsInRow)
+          Expanded(flex: 4, child: Center(child: _presets(colors, phase))),
+        if (_showButtons)
           PoolButton(
+            scale: _controlScale,
             icon: icon,
             label: label,
             colors: colors,
@@ -577,6 +640,7 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
           child: Align(
             alignment: Alignment.centerRight,
             child: PoolButton(
+              scale: _controlScale,
               icon: Icons.tune_rounded,
               label: 'Settings',
               colors: colors,

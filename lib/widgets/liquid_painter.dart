@@ -77,8 +77,9 @@ class LiquidPainter extends CustomPainter {
       old.digits != digits || old.colors != colors;
 }
 
-/// Draws [rows] as large as [area] allows, one above the other, standing on the
-/// grid lines. Only the alpha is used: the shader does the painting.
+/// Draws [rows] as large as [area] allows, standing on the grid lines: one above
+/// the other, or on one line with colons when the area is wide. Only the alpha
+/// is used: the shader does the painting.
 ui.Image renderDigits({
   required List<String> rows,
   required Size size,
@@ -88,31 +89,70 @@ ui.Image renderDigits({
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder)..scale(pixelRatio);
   final unit = gridUnit(size.width);
-  final rowUnits = (area.height / rows.length / unit).floor().clamp(3, 7);
-  final capHeight = (rowUnits - 1) * unit;
-  final width = area.width;
+  final wide = area.width > area.height;
+  final isTime = int.tryParse(rows.first) != null;
+  final lines = !wide ? rows : [isTime ? rows.join(':') : rows.join(' ')];
+
+  // Digits get equal cells so the time does not shift as it counts.
+  final digits = lines.first.replaceAll(':', '').length;
+  final colons = lines.first.length - digits;
+  const colonWidth = 0.42; // of a digit
+  final cell = area.width / (digits + colons * colonWidth);
+
+  // Tall digits suit one line, but only so tall before they look squeezed.
+  final tallest = isTime ? cell * (wide ? 1.6 : 1.17) : area.height;
+  final lineUnits =
+      (math.min(
+        tallest / unit,
+        area.height / lines.length / unit - 1,
+      )).floor().clamp(2, 100) +
+      1;
+  final capHeight = (lineUnits - 1) * unit;
   // Whole block centred, then moved onto the nearest grid line.
-  final blockHeight = (rowUnits * rows.length - 1) * unit;
+  final blockHeight = (lineUnits * lines.length - 1) * unit;
   final top = ((area.center.dy - blockHeight / 2) / unit).round() * unit;
 
-  for (int row = 0; row < rows.length; row++) {
-    final text = rows[row];
-    // Digits get equal cells so the time does not shift as it counts.
-    final cells = int.tryParse(text) == null ? [text] : text.split('');
-    final cellWidth = width / cells.length;
-    final baseline = top + row * rowUnits * unit + capHeight;
-    for (int i = 0; i < cells.length; i++) {
-      final painter = _fit(cells[i], capHeight, cellWidth, cells.length > 1);
-      final x = area.left + cellWidth * (i + 0.5) - painter.width / 2;
+  for (int line = 0; line < lines.length; line++) {
+    final baseline = top + line * lineUnits * unit + capHeight;
+    double x = area.left;
+    for (final text in isTime ? lines[line].split('') : [lines[line]]) {
+      final width = !isTime
+          ? area.width
+          : text == ':'
+          ? cell * colonWidth
+          : cell;
+      if (text == ':') {
+        final dot = cell * 0.2;
+        for (final height in [0.26, 0.74]) {
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromCenter(
+                center: Offset(x + width / 2, baseline - capHeight * height),
+                width: dot,
+                height: dot,
+              ),
+              Radius.circular(dot * 0.2),
+            ),
+            Paint()..color = const Color(0xFFFFFFFF),
+          );
+        }
+        x += width;
+        continue;
+      }
+      final painter = _fit(text, capHeight, isTime ? cell : width, isTime);
       painter.paint(
         canvas,
         Offset(
-          x,
-          baseline -
+          x + (width - painter.width) / 2,
+          // Words on one line come out lower than digits, so centre them.
+          (wide && !isTime
+                  ? area.center.dy + _capHeight(painter) / 2
+                  : baseline) -
               painter.computeDistanceToActualBaseline(TextBaseline.alphabetic),
         ),
       );
       painter.dispose();
+      x += width;
     }
   }
   final picture = recorder.endRecording();
@@ -124,10 +164,14 @@ ui.Image renderDigits({
   return image;
 }
 
+const _capRatio = 0.675; // cap height of Anybody, in ems
+
+double _capHeight(TextPainter painter) =>
+    painter.text!.style!.fontSize! * _capRatio;
+
 /// Sets the font's own width axis so the text fills [width].
 TextPainter _fit(String text, double capHeight, double width, bool digit) {
-  const capRatio = 0.675; // cap height of Anybody, in ems
-  double fontSize = capHeight / capRatio;
+  double fontSize = capHeight / _capRatio;
   TextPainter lay(String s, double axis) => TextPainter(
     text: TextSpan(
       text: s,

@@ -22,6 +22,14 @@ import UIKit
       case "keepAwake":
         UIApplication.shared.isIdleTimerDisabled = call.arguments as? Bool ?? false
         result(nil)
+      case "rotation":
+        let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene
+        switch scene?.interfaceOrientation {
+        case .landscapeRight: result(1)
+        case .portraitUpsideDown: result(2)
+        case .landscapeLeft: result(3)
+        default: result(0)
+        }
       default:
         result(FlutterMethodNotImplemented)
       }

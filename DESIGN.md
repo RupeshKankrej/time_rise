@@ -95,6 +95,18 @@ All in `shaders/liquid.frag`, one pass.
 - Tap the time for exact hours, minutes and seconds, typed or stepped with plus
   and minus. Presets show when ready or finished.
 
+## Tablets
+
+From 600 px on the shortest side (`form_factor.dart`):
+
+- The app rotates with the system. In landscape the time is one line with colons;
+  in portrait it is stacked like on a phone.
+- Presets sit in one row with settings, and controls are 1.3 times larger.
+- A flip is turning the tablet opposite to how it was last held. A quarter turn
+  only changes the layout.
+- The picture is turned by the system. The app turns it only if the system has not
+  after 1.2 s, for when rotation is locked.
+
 ## Motion
 
 - Full frame rate while water moves, about 30 fps once calm, none when the app
