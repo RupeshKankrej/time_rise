@@ -41,6 +41,7 @@ lib/
 │   ├── form_factor.dart        # Phone or tablet
 │   ├── water_physics.dart      # Sloshing as standing waves
 │   ├── settings.dart           # What is remembered between launches
+│   ├── tilt_filter.dart        # Ignores the tremor of a hand
 │   ├── system_bridge.dart      # Wallpaper colour and keeping the screen on
 │   └── time_helper.dart        # Time as digits and as words
 └── widgets/                    # Water painter, buttons, sheets

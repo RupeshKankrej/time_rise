@@ -14,6 +14,7 @@ import 'package:time_flow/utils/flow_timer.dart';
 import 'package:time_flow/utils/form_factor.dart';
 import 'package:time_flow/utils/settings.dart';
 import 'package:time_flow/utils/system_bridge.dart';
+import 'package:time_flow/utils/tilt_filter.dart';
 import 'package:time_flow/utils/time_helper.dart';
 import 'package:time_flow/widgets/duration_sheet.dart';
 import 'package:time_flow/widgets/liquid_painter.dart';
@@ -82,6 +83,7 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
 
   StreamSubscription<AccelerometerEvent>? _sensor;
   bool _hasSensor = false;
+  final TiltFilter _tilt = TiltFilter();
   double _sensorSlope = 0;
   double? _dragSlope;
 
@@ -180,7 +182,10 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
     if (widget.upsideDown.value) x = -x;
     // Real water lies level: the slope is x / y. Lying flat, y is near zero
     // and says nothing, hence the floor.
-    _sensorSlope = (x / math.max(y.abs(), 5)).clamp(-0.6, 0.6);
+    _sensorSlope = _tilt.update(
+      (x / math.max(y.abs(), 5)).clamp(-0.6, 0.6),
+      event.timestamp,
+    );
     if ((_targetSlope - _water.physics.slope).abs() > 0.012) _wake();
   }
 

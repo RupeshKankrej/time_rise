@@ -81,6 +81,8 @@ All in `shaders/liquid.frag`, one pass.
 - **Water stays level with the ground.** The surface follows a tilt at once and only
   about a fifth of the movement turns into swinging, which dies out within
   seconds. More than that looks like jelly.
+- **Small shakes do nothing.** `TiltFilter` ignores movement under about 3.5
+  degrees, so the tremor of a hand does not stir the water.
 - `WaterPhysics` moves it as four standing waves. The shader draws the same
   formula, so change both together.
 - The water is the progress bar. It starts below the bottom edge and ends

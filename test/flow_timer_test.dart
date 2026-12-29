@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:time_flow/utils/flip_detector.dart';
 import 'package:time_flow/utils/flow_timer.dart';
+import 'package:time_flow/utils/tilt_filter.dart';
 import 'package:time_flow/utils/water_physics.dart';
 
 void main() {
@@ -108,6 +109,39 @@ void main() {
     expect(toScreenAxes(9.8, 0, 1), (0, 9.8));
     expect(toScreenAxes(0, -9.8, 2), (0, 9.8));
     expect(toScreenAxes(-9.8, 0, 3), (0, 9.8));
+  });
+
+  group('TiltFilter', () {
+    // Readings 50 times a second, as on a phone. Returns every tilt given.
+    List<double> feel(TiltFilter filter, int count, double Function(double) f) {
+      return [
+        for (int i = 0; i < count; i++)
+          filter.update(
+            f(i / 50),
+            DateTime(2026).add(Duration(milliseconds: i * 20)),
+          ),
+      ];
+    }
+
+    test('a trembling hand does not move the water', () {
+      // 5 and 9 shakes a second, up to 8 degrees, around a held tilt.
+      final tilts = feel(
+        TiltFilter()..update(0.2, DateTime(2025, 12, 31, 23, 59, 59)),
+        500,
+        (t) => 0.2 + 0.09 * sin(2 * pi * 5 * t) + 0.05 * sin(2 * pi * 9 * t),
+      );
+      expect(tilts.reduce(max) - tilts.reduce(min), lessThan(0.02));
+    });
+
+    test('a real tilt is followed quickly, then exactly', () {
+      final tilts = feel(
+        TiltFilter()..update(0, DateTime(2025, 12, 31, 23, 59, 59)),
+        500,
+        (t) => 0.4,
+      );
+      expect(tilts[20], greaterThan(0.3)); // after 0.4 s
+      expect(tilts.last, closeTo(0.4, 0.002));
+    });
   });
 
   group('WaterPhysics', () {
