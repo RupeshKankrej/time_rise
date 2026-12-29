@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:time_flow/utils/flip_detector.dart';
 import 'package:time_flow/utils/flow_timer.dart';
@@ -109,17 +111,18 @@ void main() {
   });
 
   group('WaterPhysics', () {
-    test('tilting is continuous, then settles level with the ground', () {
-      final water = WaterPhysics();
-      water.tiltTo(0.4);
+    test('stays level with the ground, with a little swing', () {
+      final water = WaterPhysics()..tiltTo(0.4);
       expect(water.heightAt(0.5).abs(), lessThan(0.001));
-      expect(water.heightAt(0), lessThan(0.03)); // has not jumped to 0.2
-      expect(water.isSettled(0), isFalse);
-      for (int i = 0; i < 60 * 12; i++) {
+      expect(water.heightAt(0), inInclusiveRange(0.14, 0.2)); // level is 0.2
+      double highest = 0;
+      for (int i = 0; i < 60 * 6; i++) {
         water.update(1 / 60, 0);
+        highest = max(highest, water.heightAt(0));
       }
+      expect(highest, inInclusiveRange(0.2, 0.25)); // no wild overshoot
       expect(water.isSettled(0), isTrue);
-      expect(water.heightAt(0), closeTo(0.2, 0.005));
+      expect(water.heightAt(0), closeTo(0.2, 0.003));
     });
 
     test('moves the same at any frame rate', () {

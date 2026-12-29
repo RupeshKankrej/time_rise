@@ -1,11 +1,11 @@
 import 'dart:math' as math;
 
-/// Sloshing in a tank, as standing waves.
+/// Water in a tank that is tilted by hand.
 ///
-/// Water at rest is a flat plane, level with the ground. Anything else on the
-/// surface is a sum of cosine waves that each swing at their own speed and die
-/// out. Tilting moves the plane; the difference goes into the waves, so the
-/// surface never jumps. The shader draws the same formula.
+/// Water stays level with the ground: turn the tank and the surface keeps still
+/// while the tank moves around it, so on screen it follows at once. A little of
+/// each movement also sets it swinging. That part is a sum of standing waves,
+/// each with its own speed, that die out. The shader draws the same formula.
 class WaterPhysics {
   static const int modeCount = 4;
 
@@ -22,9 +22,12 @@ class WaterPhysics {
   /// Water level shown, 0 to 1. It eases to its target so a reset drains.
   double level = 0;
 
-  /// Moves the resting plane. The waves absorb the change.
+  /// How much of a tilt turns into swinging instead of being followed.
+  static const double _slosh = 0.22;
+
+  /// Moves the resting plane.
   void tiltTo(double target) {
-    final change = target - slope;
+    final change = (target - slope) * _slosh;
     slope = target;
     for (int n = 1; n <= modeCount; n += 2) {
       modes[n - 1] -= change * 4 / (n * n * math.pi * math.pi);
@@ -43,7 +46,7 @@ class WaterPhysics {
     for (int i = 0; i < modeCount; i++) {
       final n = i + 1;
       final frequency = _baseFrequency * math.sqrt(n);
-      final damping = 0.55 + 0.35 * i;
+      final damping = 1.1 + 0.6 * i;
       // Exact solution of a damped spring, so any frame rate gives the same
       // motion and a long frame cannot blow up.
       final swing = math.sqrt(frequency * frequency - damping * damping);

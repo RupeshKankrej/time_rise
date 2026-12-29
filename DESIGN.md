@@ -74,15 +74,18 @@ All in `shaders/liquid.frag`, one pass.
 
 - The surface is one line, with a bright lip and a thin dark edge below it. Do not
   add a second line for depth: it reads as two layers of water.
-- Below it, digits bend, shift slightly, darken with depth and catch light
-  focused by the ripples: soft near the surface, sharp a little below, faint in
-  the deep. Keep it subtle; an even, bright net looks like cells, not water. Bubbles rise. Water climbs the glass at the sides.
+- Below it, digits shift slightly, colour deepens, and a soft shimmer fades out
+  below the surface. Bubbles rise. Water climbs the glass at the sides.
+- **The light belongs to the room.** It never moves with a tilt: no streaks, shafts
+  or curtains that swing with the water.
+- **Water stays level with the ground.** The surface follows a tilt at once and only
+  about a fifth of the movement turns into swinging, which dies out within
+  seconds. More than that looks like jelly.
 - `WaterPhysics` moves it as four standing waves. The shader draws the same
   formula, so change both together.
 - The water is the progress bar. It starts below the bottom edge and ends
   just past the top, so the screen is full exactly when time is up.
-- It never stands still: light and ripples move in every state, and the net of
-  light rises and leans with the surface.
+- It never stands still: ripples, shimmer and bubbles move in every state.
 
 ## Controls
 
@@ -93,7 +96,7 @@ All in `shaders/liquid.frag`, one pass.
   screen reader, and whenever the timer is paused.
 - Flat fills only: the water is the one shiny thing.
 - Tap the time for exact hours, minutes and seconds, typed or stepped with plus
-  and minus. Presets show when ready or finished.
+  and minus. Quick times are in the same sheet, never on the main screen.
 
 ## Tablets
 
@@ -101,7 +104,7 @@ From 600 px on the shortest side (`form_factor.dart`):
 
 - The app rotates with the system. In landscape the time is one line with colons;
   in portrait it is stacked like on a phone.
-- Presets sit in one row with settings, and controls are 1.3 times larger.
+- Controls are 1.3 times larger.
 - A flip is turning the tablet opposite to how it was last held. A quarter turn
   only changes the layout.
 - The picture is turned by the system. The app turns it only if the system has not

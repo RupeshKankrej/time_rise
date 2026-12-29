@@ -192,8 +192,13 @@ void main() {
   testWidgets('presets and settings are remembered', (tester) async {
     await open(tester, saved: {'flipHintSeen': true});
     expect(find.text(hint), findsNothing);
-    await tester.tap(find.textContaining('25'));
+    expect(find.textContaining('min'), findsNothing); // not on the main screen
+    await tester.tapAt(const Offset(195, 300));
+    await settle(tester);
+    await tester.tap(find.text('25 min'));
     await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Set time'));
+    await settle(tester);
     expect(settings.duration, const Duration(minutes: 25));
 
     await tester.tap(find.byIcon(Icons.tune_rounded));
@@ -252,8 +257,6 @@ void main() {
     tester.view.physicalSize = const Size(320, 568);
     await settle(tester);
     expect(tester.takeException(), isNull);
-    final last = find.textContaining('45');
-    expect(tester.getRect(last).right, lessThan(320));
     await tester.tap(find.byIcon(Icons.tune_rounded));
     await settle(tester);
     expect(tester.takeException(), isNull);
@@ -275,10 +278,6 @@ void main() {
     expect(find.textContaining('Turn your tablet over'), findsOneWidget);
     final settingsButton = tester.getRect(find.byIcon(Icons.tune_rounded));
     expect(settingsButton.right, greaterThan(1292 - 60)); // in the corner
-    expect(
-      tester.getCenter(find.textContaining('10')).dy,
-      closeTo(settingsButton.center.dy, 1),
-    );
     Future<void> feel(double x, double y) async {
       now = now.add(const Duration(milliseconds: 300));
       await tilt(tester, x, y);

@@ -137,23 +137,15 @@ vec3 underWater(vec2 p, float surface, float edge) {
   r.x = (r.x - uSize.x * 0.5) * 0.97 + uSize.x * 0.5;  // water magnifies
   r.y -= 7.0 * smoothstep(0.0, 30.0, depth);
 
-  // Light comes in through the surface, so the net hangs from it: soft at
-  // first, sharp a little way down, then washed out in the deep.
-  vec2 lit = vec2(r.x + uSlope * depth * 0.7, (r.y - uSurface) * 0.62);
-  float focus = 0.35 + 0.65 * (1.0 - exp(-depth / 90.0));
-  float net = lightNet(lit, focus, uTime);
-  float fade = 0.12 + 0.88 * exp(-depth / 260.0);
+  // The light comes from the room, not from the water, so it stays where it is
+  // when the tank is tilted and only shimmers.
+  float net = lightNet(r, 0.75, uTime * 0.7);
+  float fade = exp(-depth / 300.0);
 
   vec3 col = mix(uShallow, uDeep, smoothstep(0.0, uSize.y * 0.85, depth));
   float shade = dot(wall(r), vec3(1)) / dot(uWall, vec3(1));
-  col *= mix(1.0, shade, 0.45) * (0.93 + 0.30 * net * fade);
-  col += uShallow * net * fade * 0.32;
-
-  // shafts of light falling from the surface
-  float s = p.x + depth * 0.32;
-  float shaft = noise(vec2(s * 0.030 + uTime * 0.18, uTime * 0.26)) *
-                noise(vec2(s * 0.075 - uTime * 0.22, 3.0));
-  col += uShallow * smoothstep(0.18, 0.62, shaft) * 0.32 * exp(-depth / 300.0);
+  col *= mix(1.0, shade, 0.60) * (0.96 + 0.16 * net * fade);
+  col += uShallow * (net * 0.30 + 0.04) * fade;
 
   // The paint turns pale under water, so the water can be deep in colour.
   vec2 uv = r / uSize;

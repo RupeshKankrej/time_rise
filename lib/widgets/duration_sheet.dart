@@ -23,6 +23,8 @@ class _DurationSheet extends StatefulWidget {
 }
 
 class _DurationSheetState extends State<_DurationSheet> {
+  static const _quickMinutes = [1, 3, 5, 10, 25, 45];
+
   late final _hours = _field(widget.initial.inHours);
   late final _minutes = _field(widget.initial.inMinutes.remainder(60));
   late final _seconds = _field(widget.initial.inSeconds.remainder(60));
@@ -73,7 +75,26 @@ class _DurationSheetState extends State<_DurationSheet> {
                   Expanded(child: _unit('Seconds', _seconds, 59)),
                 ],
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 16),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                children: [
+                  for (final minutes in _quickMinutes)
+                    ChoiceChip(
+                      label: Text('$minutes min'),
+                      selected: duration == Duration(minutes: minutes),
+                      labelStyle: TextStyle(color: theme.colorScheme.onSurface),
+                      showCheckmark: false,
+                      onSelected: (_) {
+                        _hours.text = '0';
+                        _minutes.text = '$minutes';
+                        _seconds.text = '0';
+                      },
+                    ),
+                ],
+              ),
+              const SizedBox(height: 20),
               FilledButton(
                 style: FilledButton.styleFrom(
                   minimumSize: const Size.fromHeight(56),

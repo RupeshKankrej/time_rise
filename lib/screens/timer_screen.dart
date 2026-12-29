@@ -60,8 +60,6 @@ class TimerScreen extends StatefulWidget {
 }
 
 class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
-  static const _presetMinutes = [1, 3, 5, 10, 25, 45];
-
   // Once the surface is calm only slow light moves, so half the frames do.
   static const _calmDelay = Duration(milliseconds: 25);
   static const _stillDelay = Duration(milliseconds: 200);
@@ -391,9 +389,7 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
               side,
               media.padding.top + 56,
               size.width - side,
-              size.height -
-                  media.padding.bottom -
-                  (_tablet && !_showButtons ? 130 : 190),
+              size.height - media.padding.bottom - (_showButtons ? 190 : 120),
             );
             return Stack(
               fit: StackFit.expand,
@@ -445,9 +441,6 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
                       children: [
                         _top(colors, phase),
                         const Spacer(),
-                        // Between the other controls when there is room.
-                        if (!_presetsInRow) _presets(colors, phase),
-                        const SizedBox(height: 20),
                         _controls(colors, phase),
                       ],
                     ),
@@ -517,82 +510,8 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
       _timer.phase == TimerPhase.paused ||
       MediaQuery.accessibleNavigationOf(context);
 
-  bool get _presetsInRow => _tablet && !_showButtons;
-
   /// Tablets are read and tapped from further away.
   double get _controlScale => _tablet ? 1.3 : 1;
-
-  Widget _presets(PoolColors colors, TimerPhase phase) {
-    if (phase != TimerPhase.idle && phase != TimerPhase.finished) {
-      return const SizedBox.shrink();
-    }
-    return ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: 420 * _controlScale),
-      child: Row(
-        children: [
-          for (final minutes in _presetMinutes)
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2),
-                child: _preset(colors, minutes),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _preset(PoolColors colors, int minutes) {
-    final duration = Duration(minutes: minutes);
-    final selected = _timer.selected == duration;
-    final text = Theme.of(context).textTheme;
-    final color = selected ? colors.wall : colors.ink;
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: TimeHelper.spoken(duration),
-      excludeSemantics: true,
-      onTap: () => _select(duration),
-      child: Material(
-        color: selected ? colors.ink : colors.wall.withValues(alpha: 0.88),
-        shape: StadiumBorder(
-          side: BorderSide(color: colors.ink.withValues(alpha: 0.35)),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => _select(duration),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: 52 * _controlScale),
-            child: Center(
-              widthFactor: 1,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Text.rich(
-                  TextSpan(
-                    text: '$minutes',
-                    style: (_tablet ? text.titleLarge : text.titleMedium)!
-                        .copyWith(
-                          color: color,
-                          fontWeight: FontWeight.w700,
-                          height: 1.1,
-                        ),
-                    children: [
-                      TextSpan(
-                        text: '\nmin',
-                        style: (_tablet ? text.labelLarge : text.labelSmall)!
-                            .copyWith(color: color, height: 1.1),
-                      ),
-                    ],
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 
   Widget _controls(PoolColors colors, TimerPhase phase) {
     final (icon, label, action) = switch (phase) {
@@ -625,8 +544,6 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
                 )
               : const SizedBox(),
         ),
-        if (_presetsInRow)
-          Expanded(flex: 4, child: Center(child: _presets(colors, phase))),
         if (_showButtons)
           PoolButton(
             scale: _controlScale,
