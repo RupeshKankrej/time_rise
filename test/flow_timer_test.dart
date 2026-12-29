@@ -1,0 +1,110 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:time_flow/utils/flip_detector.dart';
+import 'package:time_flow/utils/flow_timer.dart';
+import 'package:time_flow/utils/water_physics.dart';
+
+void main() {
+  group('FlowTimer', () {
+    late DateTime now;
+    late FlowTimer timer;
+    void pass(Duration d) => now = now.add(d);
+
+    setUp(() {
+      now = DateTime(2026);
+      timer = FlowTimer(now: () => now)..select(const Duration(minutes: 1));
+    });
+
+    test('follows the clock however rarely it is asked', () {
+      timer.start();
+      pass(const Duration(seconds: 20, milliseconds: 7)); // one long hitch
+      expect(timer.remaining, const Duration(seconds: 39, milliseconds: 993));
+      expect(timer.progress, closeTo(1 / 3, 0.001));
+    });
+
+    test('pause holds the time, start continues it', () {
+      timer.start();
+      pass(const Duration(seconds: 10));
+      timer.pause();
+      pass(const Duration(hours: 1));
+      expect(timer.phase, TimerPhase.paused);
+      expect(timer.remaining, const Duration(seconds: 50));
+      timer.start();
+      pass(const Duration(seconds: 5));
+      expect(timer.remaining, const Duration(seconds: 45));
+    });
+
+    test('finishes once, then counts overtime', () {
+      timer.start();
+      pass(const Duration(seconds: 59, milliseconds: 999));
+      expect(timer.checkFinished(), isFalse);
+      pass(const Duration(seconds: 8, milliseconds: 1));
+      expect(timer.checkFinished(), isTrue);
+      expect(timer.checkFinished(), isFalse);
+      expect(timer.phase, TimerPhase.finished);
+      expect(timer.progress, 1);
+      expect(timer.overtime, const Duration(seconds: 8));
+    });
+
+    test('start after the end begins a full run', () {
+      timer.start();
+      pass(const Duration(minutes: 2));
+      timer.checkFinished();
+      timer.start();
+      expect(timer.phase, TimerPhase.running);
+      expect(timer.remaining, const Duration(minutes: 1));
+    });
+
+    test('reset returns to the chosen time, zero is not a choice', () {
+      timer.start();
+      pass(const Duration(seconds: 10));
+      timer.reset();
+      expect(timer.phase, TimerPhase.idle);
+      timer.select(Duration.zero);
+      expect(timer.remaining, const Duration(minutes: 1));
+    });
+
+    test('a clock set back does not add time', () {
+      timer.start();
+      pass(const Duration(minutes: -5));
+      expect(timer.remaining, const Duration(minutes: 1));
+    });
+  });
+
+  test('FlipDetector fires once per flip and ignores the zone between', () {
+    final flip = FlipDetector();
+    expect([9.8, 0.0, -3.9].map(flip.update), everyElement(isFalse));
+    expect(flip.update(-4.1), isTrue);
+    expect(flip.isUpsideDown, isTrue);
+    expect([-9.8, -4.0, 0.0, 1.0].map(flip.update), everyElement(isFalse));
+    expect(flip.update(1.1), isTrue);
+    expect(flip.isUpsideDown, isFalse);
+  });
+
+  group('WaterPhysics', () {
+    test('tilting is continuous, then settles level with the ground', () {
+      final water = WaterPhysics();
+      water.tiltTo(0.4);
+      expect(water.heightAt(0.5).abs(), lessThan(0.001));
+      expect(water.heightAt(0), lessThan(0.03)); // has not jumped to 0.2
+      expect(water.isSettled(0), isFalse);
+      for (int i = 0; i < 60 * 12; i++) {
+        water.update(1 / 60, 0);
+      }
+      expect(water.isSettled(0), isTrue);
+      expect(water.heightAt(0), closeTo(0.2, 0.005));
+    });
+
+    test('moves the same at any frame rate', () {
+      final fast = WaterPhysics()..splash(1);
+      final slow = WaterPhysics()..splash(1);
+      for (int i = 0; i < 120; i++) {
+        fast.update(1 / 120, 0.5);
+      }
+      for (int i = 0; i < 10; i++) {
+        slow.update(1 / 10, 0.5);
+      }
+      expect(slow.level, closeTo(fast.level, 1e-9));
+      expect(slow.heightAt(0.2), closeTo(fast.heightAt(0.2), 1e-9));
+    });
+  });
+}

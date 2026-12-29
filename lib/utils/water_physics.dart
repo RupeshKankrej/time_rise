@@ -1,70 +1,84 @@
-import 'dart:ui';
+import 'dart:math' as math;
 
+/// Sloshing in a tank, as standing waves.
+///
+/// Water at rest is a flat plane, level with the ground. Anything else on the
+/// surface is a sum of cosine waves that each swing at their own speed and die
+/// out. Tilting moves the plane; the difference goes into the waves, so the
+/// surface never jumps. The shader draws the same formula.
 class WaterPhysics {
-  final int springCount = 100;
-  final double spread = 0.25;
-  final double tension = 0.02;
-  final double dampening = 0.04;
+  static const int modeCount = 4;
 
-  List<double> springs = [];
-  List<double> velocities = [];
-  List<double> leftDeltas = [];
-  List<double> rightDeltas = [];
+  // Slower than a phone-sized tank (about 20 rad/s), which looks like jitter.
+  static const double _baseFrequency = 6.5;
 
-  WaterPhysics() {
-    springs = List.filled(springCount, 0.0);
-    velocities = List.filled(springCount, 0.0);
-    leftDeltas = List.filled(springCount, 0.0);
-    rightDeltas = List.filled(springCount, 0.0);
-  }
+  /// Rise across the full width, positive when the left side is higher.
+  double slope = 0;
 
-  //Update the spring physics for one frame
-  //[tilt]: Current tilt of device (-1.0 to 1.0)
-  //[baseHeight]: Standard height of the water (0.0 to 1.0)
-  void update(double tilt) {
-    for (int i = 0; i < springCount; i++) {
-      double pct = i / springCount;
-      double xOffset = pct - 0.5;
+  /// Wave heights, as fractions of the width.
+  final List<double> modes = List.filled(modeCount, 0);
+  final List<double> _speeds = List.filled(modeCount, 0);
 
-      double targetHeight = xOffset * (tilt * 200);
+  /// Water level shown, 0 to 1. It eases to its target so a reset drains.
+  double level = 0;
 
-      double displacement = springs[i] - targetHeight;
-      double force = -tension * displacement - dampening * velocities[i];
-      velocities[i] += force;
-      springs[i] += velocities[i];
-    }
-
-    for (int j = 0; j < 8; j++) {
-      for (int i = 0; i < springCount; i++) {
-        if (i > 0) {
-          leftDeltas[i] = spread * (springs[i] - springs[i - 1]);
-          velocities[i - 1] += leftDeltas[i];
-        }
-        if (i < springCount - 1) {
-          rightDeltas[i] = spread * (springs[i] - springs[i + 1]);
-          velocities[i + 1] += rightDeltas[i];
-        }
-      }
-
-      for (int i = 0; i < springCount; i++) {
-        if (i > 0) {
-          springs[i - 1] += leftDeltas[i];
-        }
-        if (i < springCount - 1) {
-          springs[i + 1] += rightDeltas[i];
-        }
-      }
+  /// Moves the resting plane. The waves absorb the change.
+  void tiltTo(double target) {
+    final change = target - slope;
+    slope = target;
+    for (int n = 1; n <= modeCount; n += 2) {
+      modes[n - 1] -= change * 4 / (n * n * math.pi * math.pi);
     }
   }
 
-  List<Offset> getSpringPathPoints(Size size, double baseWaterLevel) {
-    List<Offset> points = [];
-    double widthStep = size.width / (springCount - 1);
-    for (int i = 0; i < springCount; i++) {
-      double x = i * widthStep;
-      double y = (size.height * (1 - baseWaterLevel)) + springs[i];
-      points.add(Offset(x, y));
+  /// A knock, such as a flip: throws the water sideways and up.
+  void splash(double strength) {
+    _speeds[0] += strength;
+    _speeds[1] -= strength * 0.8;
+    _speeds[2] += strength * 0.5;
+  }
+
+  void update(double dt, double targetLevel) {
+    level += (targetLevel - level) * (1 - math.exp(-dt * 7));
+    for (int i = 0; i < modeCount; i++) {
+      final n = i + 1;
+      final frequency = _baseFrequency * math.sqrt(n);
+      final damping = 0.55 + 0.35 * i;
+      // Exact solution of a damped spring, so any frame rate gives the same
+      // motion and a long frame cannot blow up.
+      final swing = math.sqrt(frequency * frequency - damping * damping);
+      final x = modes[i];
+      final b = (_speeds[i] + damping * x) / swing;
+      final decay = math.exp(-damping * dt);
+      final c = math.cos(swing * dt), s = math.sin(swing * dt);
+      final next = decay * (x * c + b * s);
+      _speeds[i] = decay * swing * (b * c - x * s) - damping * next;
+      modes[i] = next;
     }
-    return points;
+  }
+
+  /// Jumps straight to rest, for reduced motion.
+  void settle(double target, double targetLevel) {
+    slope = target;
+    level = targetLevel;
+    modes.fillRange(0, modeCount, 0);
+    _speeds.fillRange(0, modeCount, 0);
+  }
+
+  bool isSettled(double targetLevel) {
+    if ((targetLevel - level).abs() > 0.001) return false;
+    for (int i = 0; i < modeCount; i++) {
+      if (modes[i].abs() > 0.0015 || _speeds[i].abs() > 0.008) return false;
+    }
+    return true;
+  }
+
+  /// Surface height at [u] (0 left, 1 right), relative to the water level.
+  double heightAt(double u) {
+    double h = -slope * (u - 0.5);
+    for (int i = 0; i < modeCount; i++) {
+      h += modes[i] * math.cos((i + 1) * math.pi * u);
+    }
+    return h;
   }
 }

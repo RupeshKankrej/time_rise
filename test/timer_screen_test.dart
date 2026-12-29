@@ -1,0 +1,240 @@
+import 'dart:async';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sensors_plus/sensors_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:time_flow/constants/app_colors.dart';
+import 'package:time_flow/screens/timer_screen.dart';
+import 'package:time_flow/utils/settings.dart';
+import 'package:time_flow/widgets/liquid_painter.dart';
+
+void main() {
+  late StreamController<AccelerometerEvent> phone;
+  late ValueNotifier<bool> upsideDown;
+  late DateTime now;
+  late Settings settings;
+  int vibrations = 0;
+
+  const hint = 'Turn your phone over to restart the timer';
+
+  Future<void> open(
+    WidgetTester tester, {
+    Map<String, Object> saved = const {},
+    MediaQueryData? media,
+  }) async {
+    SharedPreferences.setMockInitialValues(saved);
+    phone = StreamController.broadcast();
+    upsideDown = ValueNotifier(false);
+    now = DateTime(2026);
+    vibrations = 0;
+    // Left unanswered, a platform call never completes in a widget test.
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('time_flow/system'),
+      (call) async => null,
+    );
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final liquid = (await tester.runAsync(
+      () => ui.FragmentProgram.fromAsset('shaders/liquid.frag'),
+    ))!;
+    settings = await Settings.load();
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => media == null
+            ? child!
+            : MediaQuery(
+                data: media.copyWith(size: const Size(390, 844)),
+                child: child!,
+              ),
+        home: TimerScreen(
+          settings: settings,
+          liquid: liquid,
+          upsideDown: upsideDown,
+          accelerometer: phone.stream,
+          now: () => now,
+          vibrate: () async => vibrations++,
+        ),
+      ),
+    );
+  }
+
+  Future<void> pass(WidgetTester tester, Duration duration) async {
+    now = now.add(duration);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+
+  Future<void> tilt(WidgetTester tester, double x, double y) async {
+    phone.add(AccelerometerEvent(x, y, 0, now));
+    await tester.pump();
+    await tester.pump();
+  }
+
+  Future<void> close(WidgetTester tester) =>
+      tester.pumpWidget(const SizedBox());
+
+  testWidgets('start, pause, resume, reset', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await open(tester);
+    expect(find.bySemanticsLabel('1 minute'), findsWidgets);
+
+    await tester.tap(find.bySemanticsLabel('Start'));
+    await pass(tester, const Duration(seconds: 10));
+    expect(find.bySemanticsLabel('50 seconds left'), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('Pause'));
+    await pass(tester, const Duration(minutes: 5));
+    expect(find.bySemanticsLabel('50 seconds left, paused'), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('Resume'));
+    await pass(tester, const Duration(seconds: 5));
+    expect(find.bySemanticsLabel('45 seconds left'), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('Pause'));
+    await tester.pump();
+    await tester.tap(find.bySemanticsLabel('Reset'));
+    await tester.pump();
+    expect(find.bySemanticsLabel('Start'), findsOneWidget);
+    await close(tester);
+    semantics.dispose();
+  });
+
+  testWidgets('each flip restarts the timer and puts the hint away', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await open(tester);
+    expect(find.text(hint), findsOneWidget);
+
+    await tilt(tester, 0, -9.8);
+    expect(upsideDown.value, isTrue);
+    expect(find.text(hint), findsNothing);
+    await pass(tester, const Duration(seconds: 20));
+    expect(find.bySemanticsLabel('40 seconds left'), findsOneWidget);
+
+    await tilt(tester, 0, 9.8);
+    expect(upsideDown.value, isFalse);
+    expect(find.bySemanticsLabel('1 minute left'), findsOneWidget);
+    await close(tester);
+    semantics.dispose();
+  });
+
+  testWidgets('vibrates once at zero and waits', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await open(tester);
+    await tester.tap(find.bySemanticsLabel('Start'));
+    await pass(tester, const Duration(seconds: 61));
+    await pass(tester, const Duration(seconds: 30));
+    expect(vibrations, 1);
+    expect(find.bySemanticsLabel('Time’s up'), findsOneWidget);
+    // Nothing left to draw: the screen goes quiet.
+    for (int i = 0; i < 100; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(tester.binding.hasScheduledFrame, isFalse);
+
+    await tester.tap(find.bySemanticsLabel('Start again'));
+    await tester.pump();
+    expect(find.bySemanticsLabel('1 minute left'), findsOneWidget);
+    await close(tester);
+    semantics.dispose();
+  });
+
+  testWidgets('counts overtime when asked to', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await open(tester, saved: {'countOvertime': true});
+    await tester.tap(find.bySemanticsLabel('Start'));
+    await pass(tester, const Duration(seconds: 60));
+    await pass(tester, const Duration(seconds: 75));
+    expect(
+      find.bySemanticsLabel('Time’s up. Over by 1 minute 15 seconds'),
+      findsOneWidget,
+    );
+    await close(tester);
+    semantics.dispose();
+  });
+
+  testWidgets('presets and settings are remembered', (tester) async {
+    await open(tester, saved: {'flipHintSeen': true});
+    expect(find.text(hint), findsNothing);
+    await tester.tap(find.textContaining('25'));
+    await tester.pump();
+    expect(settings.duration, const Duration(minutes: 25));
+
+    await tester.tap(find.byIcon(Icons.tune_rounded));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Tea'));
+    await tester.tap(find.byType(Switch));
+    await tester.pump();
+    final reloaded = await Settings.load();
+    expect(reloaded.palette, PoolPalette.tea);
+    expect(reloaded.countOvertime, isTrue);
+    await close(tester);
+  });
+
+  testWidgets('opening the time picker leaves a running timer alone', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await open(tester);
+    await tester.tap(find.bySemanticsLabel('Start'));
+    await pass(tester, const Duration(seconds: 10));
+    await tester.tapAt(const Offset(195, 300));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Set the time'), findsOneWidget);
+    await tester.tapAt(const Offset(195, 20)); // dismiss
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Set the time'), findsNothing);
+    expect(find.bySemanticsLabel('50 seconds left'), findsOneWidget);
+    await close(tester);
+    semantics.dispose();
+  });
+
+  testWidgets('largest text and reduced motion lay out cleanly', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      media: const MediaQueryData(
+        textScaler: TextScaler.linear(3.1),
+        disableAnimations: true,
+        padding: EdgeInsets.only(top: 59, bottom: 34),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await tester.tap(find.byIcon(Icons.tune_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Settings'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await close(tester);
+  });
+
+  testWidgets('iPhone Reduce Motion keeps the water still', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(reduceMotion: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await open(tester);
+    final water = tester
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .map((paint) => paint.painter)
+        .whereType<LiquidPainter>()
+        .single
+        .water;
+    await tester.tap(find.byIcon(Icons.play_arrow_rounded));
+    await tilt(tester, 5, 8);
+    final before = water.time;
+    await pass(tester, const Duration(seconds: 30));
+    expect(water.time, before);
+    expect(water.physics.slope, 0);
+    expect(water.physics.level, closeTo(0.5, 0.01));
+    await close(tester);
+  });
+}

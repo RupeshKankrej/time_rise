@@ -1,288 +1,594 @@
 import 'dart:async';
-import 'package:flutter/cupertino.dart';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 import 'package:time_flow/constants/app_colors.dart';
+import 'package:time_flow/utils/flip_detector.dart';
+import 'package:time_flow/utils/flow_timer.dart';
+import 'package:time_flow/utils/settings.dart';
+import 'package:time_flow/utils/system_bridge.dart';
 import 'package:time_flow/utils/time_helper.dart';
-import 'package:time_flow/utils/water_physics.dart';
+import 'package:time_flow/widgets/duration_sheet.dart';
+import 'package:time_flow/widgets/liquid_painter.dart';
+import 'package:time_flow/widgets/pool_button.dart';
+import 'package:time_flow/widgets/settings_sheet.dart';
 import 'package:vibration/vibration.dart';
 
-import '../widgets/spring_water_clipper.dart';
+/// Android's "Remove animations" and iPhone's "Reduce Motion" arrive as two
+/// different flags.
+bool reduceMotion(BuildContext context) =>
+    MediaQuery.disableAnimationsOf(context) ||
+    View.of(context).platformDispatcher.accessibilityFeatures.reduceMotion;
 
 class TimerScreen extends StatefulWidget {
-  const TimerScreen({super.key});
+  const TimerScreen({
+    super.key,
+    required this.settings,
+    required this.liquid,
+    required this.upsideDown,
+    this.accelerometer,
+    this.now,
+    this.vibrate = _vibrate,
+  });
+
+  final Settings settings;
+  final ui.FragmentProgram liquid;
+  final ValueNotifier<bool> upsideDown;
+
+  /// Replaced in tests.
+  final Stream<AccelerometerEvent>? accelerometer;
+  final DateTime Function()? now;
+  final Future<void> Function() vibrate;
+
+  static Future<void> _vibrate() async {
+    try {
+      if (await Vibration.hasVibrator()) await Vibration.vibrate(duration: 500);
+    } on MissingPluginException {
+      // desktop
+    }
+  }
 
   @override
   State<TimerScreen> createState() => _TimerScreenState();
 }
 
-class _TimerScreenState extends State<TimerScreen>
-    with SingleTickerProviderStateMixin {
-  //Sand falling mechanism colors
-  // final Color _baseDarkColor = const Color(0xFF3E2723);
-  // final Color _sandLightColor = const Color(0xFFD7CCC8);
+class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
+  static const _presetMinutes = [1, 3, 5, 10, 25, 45];
 
-  final int _tickRate = 16;
+  // Once the surface is calm only slow light moves, so half the frames do.
+  static const _calmDelay = Duration(milliseconds: 25);
+  static const _stillDelay = Duration(milliseconds: 200);
 
-  Duration _selectedDuration = const Duration(minutes: 1);
-  Duration _remainingTime = const Duration(minutes: 1);
-  Timer? _timer;
+  late final FlowTimer _timer = FlowTimer(now: widget.now)
+    ..select(widget.settings.duration);
+  final Water _water = Water();
+  final FlipDetector _flip = FlipDetector();
+  late final ui.FragmentShader _shader = widget.liquid.fragmentShader();
 
-  bool _isRunning = false;
-  bool _isUpsideDown = false;
+  StreamSubscription<AccelerometerEvent>? _sensor;
+  bool _hasSensor = false;
+  double _sensorSlope = 0;
+  double? _dragSlope;
 
-  final WaterPhysics _waterPhysics = WaterPhysics();
-  double _currentTilt = 0.0;
+  int? _frame;
+  Timer? _frameDelay;
+  Duration? _lastFrame;
 
-  late AnimationController _waveController;
-  StreamSubscription<AccelerometerEvent>? _sensorSubscription;
+  List<String> _shown = const [];
+  ui.Image? _digits;
+  Object? _digitsKey;
+
+  bool _reduceMotion = false;
+
+  double get _targetSlope => _dragSlope ?? _sensorSlope;
+  bool get _isRunning => _timer.phase == TimerPhase.running;
 
   @override
   void initState() {
     super.initState();
-    _initSensors();
+    WidgetsBinding.instance.addObserver(this);
+    _listenToSensor();
+    _shown = _rows();
+    _wake();
+  }
 
-    _waveController = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 2),
-    )..repeat();
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduceMotion = reduceMotion(context);
+    _wake();
+  }
+
+  @override
+  void didChangeAccessibilityFeatures() =>
+      setState(() => _reduceMotion = reduceMotion(context));
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _listenToSensor();
+      widget.settings.refreshSystemAccent();
+      _wake();
+    } else if (state == AppLifecycleState.paused) {
+      _sensor?.cancel();
+      _sensor = null;
+    }
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
-    _sensorSubscription?.cancel();
-    _waveController.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    if (_isRunning) SystemBridge.keepAwake(false);
+    _sensor?.cancel();
+    _frameDelay?.cancel();
+    if (_frame case final id?) {
+      SchedulerBinding.instance.cancelFrameCallbackWithId(id);
+    }
+    _digits?.dispose();
+    _shader.dispose();
+    _water.dispose();
     super.dispose();
   }
 
-  void _initSensors() {
-    _sensorSubscription = accelerometerEventStream().listen((
-      AccelerometerEvent event,
-    ) {
-      // Logic:
-      // If we are currently "Normal" (False) AND Y < -4.0  -> Flip Detected
-      // If we are currently "UpsideDown" (True) AND Y > 1.0 -> Flip Detected
+  // --- Motion sensor
 
-      // We use thresholds to detect the state change
-      bool flipToUpsideDown = (!_isUpsideDown && event.y < -4.0);
-      bool flipToNormal = (_isUpsideDown && event.y > 1.0);
-
-      // If EITHER flip happens, we Reset and Start.
-      if (flipToUpsideDown || flipToNormal) {
-        _handleRotationChange(
-          flipToUpsideDown,
-        ); // Pass true if going UpsideDown
-      }
-      double targetTilt = event.x / 10.0;
-      if (mounted) {
-        setState(() {
-          _currentTilt = _currentTilt + (targetTilt - _currentTilt) * 0.1;
-        });
-      }
-    });
+  void _listenToSensor() {
+    _sensor ??=
+        (widget.accelerometer ??
+                accelerometerEventStream(
+                  samplingPeriod: SensorInterval.gameInterval,
+                ))
+            .listen(
+              _onAccelerometer,
+              onError: (Object _) {}, // no sensor: drag and buttons still work
+            );
   }
 
-  void _handleRotationChange(bool targetIsUpsideDown) {
-    // 1. Stop any existing timer
-    _stopTimer();
-
-    setState(() {
-      // 2. Update Rotation State (so text flips correctly)
-      // If targetIsUpsideDown is true (we flipped down), _isUpsideDown becomes true.
-      // If targetIsUpsideDown is false (we flipped up), _isUpsideDown becomes false.
-      _isUpsideDown = targetIsUpsideDown ? true : false;
-
-      // 3. Reset Time
-      _remainingTime = _selectedDuration;
-    });
-
-    // 4. Start Timer Automatically
-    const Duration(seconds: 2);
-    _startTimer();
+  void _onAccelerometer(AccelerometerEvent event) {
+    _hasSensor = true;
+    if (_flip.update(event.y)) _onFlip(_flip.isUpsideDown);
+    // The screen content is turned when upside down, so left and right swap.
+    final x = _flip.isUpsideDown ? -event.x : event.x;
+    // Real water lies level: the slope is x / y. Lying flat, y is near zero
+    // and says nothing, hence the floor.
+    _sensorSlope = (x / math.max(event.y.abs(), 5)).clamp(-0.6, 0.6);
+    if ((_targetSlope - _water.physics.slope).abs() > 0.012) _wake();
   }
 
-  void _startTimer() {
-    if (_isRunning) return;
+  void _onFlip(bool upsideDown) {
+    widget.upsideDown.value = upsideDown;
+    widget.settings.markFlipHintSeen();
+    HapticFeedback.mediumImpact();
+    _restart();
+  }
 
-    setState(() {
-      _isRunning = true;
-    });
+  // --- Timer actions
 
-    _timer = Timer.periodic(Duration(milliseconds: _tickRate), (timer) {
-      setState(() {
-        final newMiliSeconds = _remainingTime.inMilliseconds - _tickRate;
-        if (newMiliSeconds <= 0) {
-          _remainingTime = Duration.zero;
-          _stopTimer();
+  void _change(void Function() action) {
+    setState(action);
+    _shown = _rows();
+    SystemBridge.keepAwake(_isRunning);
+    _wake();
+  }
 
-          Vibration.hasVibrator().then((hasVibrator) {
-            if (hasVibrator == true) {
-              Vibration.vibrate(duration: 500); // Vibrates for half a second
-            }
-          });
-        } else {
-          _remainingTime = Duration(milliseconds: newMiliSeconds);
-        }
+  void _restart() => _change(() {
+    _timer
+      ..reset()
+      ..start();
+    if (!_reduceMotion) _water.physics.splash(0.7);
+  });
+
+  void _start() => _change(() {
+    _timer.start();
+    if (!_reduceMotion) _water.physics.splash(0.25);
+  });
+
+  void _pause() => _change(_timer.pause);
+  void _reset() => _change(_timer.reset);
+
+  void _select(Duration duration) {
+    widget.settings.duration = duration;
+    _change(() => _timer.select(duration));
+  }
+
+  Future<void> _pickDuration() async {
+    final picked = await showDurationSheet(context, _timer.selected);
+    if (picked != null && mounted) _select(picked);
+  }
+
+  void _onFinished() {
+    SystemBridge.keepAwake(false);
+    SemanticsService.sendAnnouncement(
+      View.of(context),
+      'Time’s up',
+      TextDirection.ltr,
+    );
+    widget.vibrate();
+  }
+
+  // --- Frames
+
+  bool get _countsOvertime =>
+      _timer.phase == TimerPhase.finished && widget.settings.countOvertime;
+
+  List<String> _rows() {
+    if (_countsOvertime) return TimeHelper.rows(_timer.overtime);
+    if (_timer.phase == TimerPhase.finished) return const ['TIME', 'UP'];
+    return TimeHelper.rows(TimeHelper.roundUp(_timer.remaining));
+  }
+
+  /// Asks for a frame unless one is on its way. Nothing is scheduled while the
+  /// water is still and the timer stopped, so an idle screen costs nothing.
+  void _wake([Duration delay = Duration.zero]) {
+    if (_frame != null) return;
+    if (delay > Duration.zero) {
+      _frameDelay ??= Timer(delay, () {
+        _frameDelay = null;
+        _wake();
       });
-    });
+      return;
+    }
+    _frameDelay?.cancel();
+    _frameDelay = null;
+    _frame = SchedulerBinding.instance.scheduleFrameCallback(_onFrame);
   }
 
-  void _stopTimer() {
-    _timer?.cancel();
-    if (_isRunning) {
-      setState(() {
-        _isRunning = false;
-      });
+  void _onFrame(Duration now) {
+    _frame = null;
+    if (!mounted) return;
+    final dt = _lastFrame == null
+        ? 1 / 60
+        : ((now - _lastFrame!).inMicroseconds / 1e6).clamp(0.0, 0.25);
+
+    if (_timer.checkFinished()) _onFinished();
+    final rows = _rows();
+    final secondChanged = !listEquals(rows, _shown);
+    if (secondChanged) setState(() => _shown = rows);
+
+    final physics = _water.physics;
+    final level = _timer.progress;
+    bool calm;
+    if (_reduceMotion) {
+      physics.settle(0, level);
+      _water.flow = 0;
+      calm = true;
+      if (secondChanged || !_isRunning) _water.changed();
+    } else {
+      final gap = _targetSlope - physics.slope;
+      physics
+        ..tiltTo(physics.slope + gap * (1 - math.exp(-dt * 14)))
+        ..update(dt, level);
+      calm = gap.abs() < 0.012 && physics.isSettled(level);
+      final flow = _isRunning || !calm ? 1.0 : 0.0;
+      _water.flow += (flow - _water.flow) * (1 - math.exp(-dt * 1.6));
+      _water.time += dt * _water.flow;
+      _water.changed();
+    }
+
+    final busy = !calm || (!_reduceMotion && _water.flow > 0.02);
+    if (_isRunning || _countsOvertime || busy) {
+      _lastFrame = now;
+      _wake(
+        _reduceMotion
+            ? _stillDelay
+            : calm
+            ? _calmDelay
+            : Duration.zero,
+      );
+    } else {
+      _lastFrame = null;
     }
   }
 
-  void _showTimePicker() {
-    // We pause the timer while picking to avoid confusion
-    bool wasRunning = _isRunning;
-    _stopTimer();
+  // --- Layout
 
-    showCupertinoModalPopup(
-      context: context,
-      builder: (BuildContext builder) {
-        return Container(
-          height: 250,
-          color: AppColors.baseDarkColor,
-          child: SafeArea(
-            top: false,
-            child: CupertinoTheme(
-              data: CupertinoThemeData(
-                brightness: Brightness.dark,
-                textTheme: CupertinoTextThemeData(
-                  pickerTextStyle: TextStyle(
-                    color: AppColors.fallingLightColor,
-                    fontSize: 24,
+  ui.Image _digitsFor(Size size, Rect area, double pixelRatio) {
+    final key = (_shown.join(':'), size, area, pixelRatio);
+    if (key != _digitsKey) {
+      _digits?.dispose();
+      _digits = renderDigits(
+        rows: _shown,
+        size: size,
+        area: area,
+        pixelRatio: pixelRatio,
+      );
+      _digitsKey = key;
+    }
+    return _digits!;
+  }
+
+  String get _timeLabel => switch (_timer.phase) {
+    TimerPhase.finished =>
+      _countsOvertime
+          ? 'Time’s up. Over by ${TimeHelper.spoken(_timer.overtime)}'
+          : 'Time’s up',
+    TimerPhase.idle => TimeHelper.spoken(_timer.selected),
+    _ =>
+      '${TimeHelper.spoken(TimeHelper.roundUp(_timer.remaining))} left'
+          '${_isRunning ? '' : ', paused'}',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = widget.settings.colors(Theme.of(context).brightness);
+    final media = MediaQuery.of(context);
+    final phase = _timer.phase;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value:
+          (colors.isDark
+                  ? SystemUiOverlayStyle.light
+                  : SystemUiOverlayStyle.dark)
+              .copyWith(
+                statusBarColor: Colors.transparent,
+                systemNavigationBarColor: Colors.transparent,
+                systemNavigationBarContrastEnforced: false,
+              ),
+      child: Scaffold(
+        backgroundColor: colors.wall,
+        body: LayoutBuilder(
+          builder: (context, constraints) {
+            final size = constraints.biggest;
+            final side = math.max(size.width * 0.07, size.width / 2 - 260);
+            final area = Rect.fromLTRB(
+              side,
+              media.padding.top + 56,
+              size.width - side,
+              size.height - media.padding.bottom - 190,
+            );
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                GestureDetector(
+                  excludeFromSemantics: true,
+                  onHorizontalDragUpdate: _reduceMotion
+                      ? null
+                      : (d) {
+                          final pull = (_dragSlope ?? _water.physics.slope);
+                          _dragSlope = (pull - d.delta.dx / size.width * 1.4)
+                              .clamp(-0.6, 0.6);
+                          _wake();
+                        },
+                  onHorizontalDragEnd: (_) => _letGo(),
+                  onHorizontalDragCancel: _letGo,
+                  child: RepaintBoundary(
+                    child: CustomPaint(
+                      painter: LiquidPainter(
+                        shader: _shader,
+                        digits: _digitsFor(size, area, media.devicePixelRatio),
+                        water: _water,
+                        colors: colors,
+                      ),
+                    ),
                   ),
                 ),
-              ),
-              child: CupertinoTimerPicker(
-                mode: CupertinoTimerPickerMode.hms,
-                initialTimerDuration: _selectedDuration,
-                onTimerDurationChanged: (Duration newDuration) {
-                  if (newDuration.inSeconds > 0) {
-                    setState(() {
-                      _selectedDuration = newDuration;
-                      _remainingTime = newDuration; // Instant Update
-                    });
-                  }
-                },
-              ),
-            ),
-          ),
-        );
-      },
+                Positioned.fromRect(
+                  rect: area,
+                  child: Semantics(
+                    button: true,
+                    label: _timeLabel,
+                    hint: 'Change the time',
+                    onTap: _pickDuration,
+                    child: GestureDetector(
+                      excludeFromSemantics: true,
+                      behavior: HitTestBehavior.translucent,
+                      onTap: _pickDuration,
+                    ),
+                  ),
+                ),
+                SafeArea(
+                  minimum: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+                  // Text shares this screen with the digits, so it grows only
+                  // until it would cover them. The sheets grow in full.
+                  child: MediaQuery.withClampedTextScaling(
+                    maxScaleFactor: 1.5,
+                    child: Column(
+                      children: [
+                        _top(colors, phase),
+                        const Spacer(),
+                        if (phase == TimerPhase.idle) _presets(colors),
+                        const SizedBox(height: 20),
+                        _controls(colors, phase),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
     );
   }
 
-  Widget _buildContent({required Color textColor}) {
-    bool isDone = _remainingTime.inMilliseconds == 0;
-    String displayText;
-    double fontSize;
-    if (isDone) {
-      displayText = "Time's Up"; // <--- The Completion Message
-      fontSize = 100; // Slightly smaller to fit two words
-    } else {
-      displayText = TimeHelper.formatTime(_remainingTime);
-      if (_remainingTime.inHours > 0) {
-        fontSize = 80; // HH:MM:SS (Needs more space)
-      } else if (_remainingTime.inMinutes > 0) {
-        fontSize = 120; // MM:SS (Standard big size)
-      } else {
-        fontSize = 160; // SS (Massive countdown)
-      }
+  void _letGo() {
+    _dragSlope = null;
+    _wake();
+  }
+
+  Widget _top(PoolColors colors, TimerPhase phase) {
+    final note = switch (phase) {
+      TimerPhase.paused => 'Paused',
+      TimerPhase.finished when _countsOvertime => 'Time’s up, over by',
+      _ => null,
+    };
+    if (note != null) {
+      return ExcludeSemantics(
+        child: _Plaque(
+          colors: colors,
+          child: Text(note, style: _plaqueText(colors)),
+        ),
+      );
     }
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        GestureDetector(
-          onTap: _showTimePicker,
-          child: Container(
-            color: Colors.transparent,
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-            child: FittedBox(
-              fit: BoxFit.contain,
-              child: Text(
-                displayText,
-                style: TextStyle(
-                  fontSize: fontSize,
-                  fontWeight: FontWeight.bold,
-                  height: 0.9,
-                  letterSpacing: -4.0,
-                  color: textColor,
-                  // fontFamily: 'Courier',
+    if (widget.settings.flipHintSeen || phase == TimerPhase.finished) {
+      return const SizedBox.shrink();
+    }
+    return _Plaque(
+      colors: colors,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.screen_rotation_rounded, color: colors.ink, size: 22),
+          const SizedBox(width: 10),
+          Flexible(
+            child: Text(
+              'Turn your phone over to restart the timer',
+              style: _plaqueText(colors),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Got it',
+            icon: Icon(Icons.close_rounded, color: colors.ink, size: 20),
+            onPressed: () => setState(widget.settings.markFlipHintSeen),
+          ),
+        ],
+      ),
+    );
+  }
+
+  TextStyle _plaqueText(PoolColors colors) =>
+      Theme.of(context).textTheme.titleSmall!.copyWith(color: colors.ink);
+
+  Widget _presets(PoolColors colors) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final minutes in _presetMinutes)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: _preset(colors, minutes),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _preset(PoolColors colors, int minutes) {
+    final duration = Duration(minutes: minutes);
+    final selected = _timer.selected == duration;
+    final text = Theme.of(context).textTheme;
+    final color = selected ? colors.wall : colors.ink;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: TimeHelper.spoken(duration),
+      excludeSemantics: true,
+      onTap: () => _select(duration),
+      child: Material(
+        color: selected ? colors.ink : colors.wall.withValues(alpha: 0.88),
+        shape: StadiumBorder(
+          side: BorderSide(color: colors.ink.withValues(alpha: 0.35)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _select(duration),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 52, minHeight: 52),
+            child: Center(
+              widthFactor: 1,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Text.rich(
+                  TextSpan(
+                    text: '$minutes',
+                    style: text.titleMedium!.copyWith(
+                      color: color,
+                      fontWeight: FontWeight.w700,
+                      height: 1.1,
+                    ),
+                    children: [
+                      TextSpan(
+                        text: '\nmin',
+                        style: text.labelSmall!.copyWith(
+                          color: color,
+                          height: 1.1,
+                        ),
+                      ),
+                    ],
+                  ),
+                  textAlign: TextAlign.center,
                 ),
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _controls(PoolColors colors, TimerPhase phase) {
+    final (icon, label, action) = switch (phase) {
+      TimerPhase.idle => (Icons.play_arrow_rounded, 'Start', _start),
+      TimerPhase.running => (Icons.pause_rounded, 'Pause', _pause),
+      TimerPhase.paused => (Icons.play_arrow_rounded, 'Resume', _start),
+      TimerPhase.finished => (Icons.replay_rounded, 'Start again', _restart),
+    };
+    final canReset = phase == TimerPhase.paused || phase == TimerPhase.finished;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        if (canReset)
+          PoolButton(
+            icon: Icons.stop_rounded,
+            label: 'Reset',
+            colors: colors,
+            onPressed: _reset,
+          )
+        else
+          const SizedBox.square(dimension: 52),
+        PoolButton(
+          icon: icon,
+          label: label,
+          colors: colors,
+          onPressed: action,
+          primary: true,
+        ),
+        PoolButton(
+          icon: Icons.tune_rounded,
+          label: 'Settings',
+          colors: colors,
+          onPressed: _openSettings,
         ),
       ],
     );
   }
 
+  Future<void> _openSettings() async {
+    await showSettingsSheet(
+      context,
+      widget.settings,
+      onFlip: _hasSensor
+          ? null
+          : () => _onFlip(_flip.isUpsideDown = !_flip.isUpsideDown),
+    );
+    if (mounted) _change(() {}); // overtime may have been switched
+  }
+}
+
+/// A small label set into the wall, readable over tile or water.
+class _Plaque extends StatelessWidget {
+  const _Plaque({required this.colors, required this.child});
+
+  final PoolColors colors;
+  final Widget child;
+
   @override
   Widget build(BuildContext context) {
-    final double totalMs = _selectedDuration.inMilliseconds.toDouble();
-    final double remainingMs = _remainingTime.inMilliseconds.toDouble();
-
-    double progress = totalMs > 0 ? 1.0 - (remainingMs / totalMs) : 0.0;
-
-    final Size screenSize = MediaQuery.of(context).size;
-
-    return Scaffold(
-      backgroundColor: AppColors.baseDarkColor,
-      body: Center(
-        child: AnimatedRotation(
-          turns: _isUpsideDown ? 0.5 : 0.0,
-          duration: const Duration(milliseconds: 600),
-          curve: Curves.easeInOut,
-          child: Stack(
-            children: [
-              // 1. Sand Layer
-              // Since "Up" changes meaning, we just keep the sand falling from the "Screen Top".
-              Container(
-                color: AppColors.baseDarkColor,
-                width: double.infinity,
-                height: double.infinity,
-                child: _buildContent(textColor: AppColors.fallingLightColor),
-              ),
-
-              Positioned.fill(
-                child: AnimatedBuilder(
-                  animation: _waveController,
-                  builder: (context, child) {
-                    _waterPhysics.update(_currentTilt / 2.0);
-
-                    final points = _waterPhysics.getSpringPathPoints(
-                      MediaQuery.of(context).size,
-                      progress,
-                    );
-                    return ClipPath(
-                      clipper: SpringWaterClipper(
-                        points: points,
-                        progress: progress,
-                      ),
-                      child: Container(
-                        color: AppColors.fallingLightColor,
-                        width: double.infinity,
-                        height: double.infinity,
-                        // The Text inside here is DARK, creating the negative effect
-                        child: _buildContent(
-                          textColor: AppColors.baseDarkColor,
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.wall.withValues(alpha: 0.88),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: colors.ink.withValues(alpha: 0.25)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        child: child,
       ),
     );
   }

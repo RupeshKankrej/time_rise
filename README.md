@@ -1,55 +1,63 @@
 # 🌊 Time Flow
 
-**Time Flow** is an immersive, physics-based productivity timer built with Flutter.
+**Time Flow** is a timer that fills your phone with water, built with Flutter.
 
-Instead of a standard countdown, it visualizes time as a **liquid** that reacts to your physical movements. By simulating spring-mass physics and using device accelerometers, the water sloshes, tilts, and settles just like real liquid in a glass.
+The time is painted on pool tiles and water rises over it as the seconds pass. Tilt the phone and it sloshes; turn the phone over and the timer starts again, like an hourglass.
+
+| Ready | Running | Dark | Time up |
+|---|---|---|---|
+| ![Ready](docs/screenshots/ready.png) | ![Running](docs/screenshots/running.png) | ![Dark](docs/screenshots/dark.png) | ![Time up](docs/screenshots/finished.png) |
 
 ## ✨ Features
 
-* **💧 Real-Time Fluid Physics:** Uses a custom spring-mass physics engine (`water_physics.dart`) to simulate tension, dampening, and spread, creating realistic water jiggle and splash effects.
-* **📱 Gravity-Aware Tilt:** Tilt your phone left or right, and the water surface adjusts angle instantly using the device's **accelerometer**.
-* **🔄 Flip-to-Reset:** A tactile interaction model—flip your phone upside down to instantly reset the timer and start a new session.
-* **📳 Haptic Feedback:** Uses the `vibration` package to provide a heavy impact buzz when the timer hits zero.
-* **🎨 Edge-to-Edge UI:** Features a completely immersive design that draws behind the Android/iOS status bars and notches.
-* **🌑 Adaptive Text:** Smart layer masking ensures the timer text remains visible by dynamically changing color as the water level passes over it.
+* **💧 Realistic water:** A fragment shader bends the tiles and digits under the surface, colours light by depth, and adds moving light, reflections and bubbles.
+* **📱 Tilt and slosh:** The surface stays level with the ground using the **accelerometer**, and moves as standing waves, like water in a tank.
+* **🔄 Flip to restart:** Turn the phone over to reset and start again.
+* **⏱️ Accurate:** The countdown follows the clock, so slow frames cannot make it drift.
+* **🎨 Palettes:** Matches your Android wallpaper colour or iPhone's system blue by default, with five more in settings. All of them follow light and dark mode.
+* **➕ Overtime:** Optionally keeps counting after zero.
+* **📳 Vibrates at zero**, and keeps the screen on while the timer runs.
+* **♿ Accessible:** Supports screen readers, large text and reduced motion, with digit contrast checked by tests.
 
 ## 🛠️ Tech Stack
 
 * **Framework:** Flutter & Dart
-* **Sensors:** `sensors_plus` (Accelerometer events)
-* **Haptics:** `vibration` (Hardware control)
-* **Rendering:** `CustomClipper` & `Canvas` (Low-level drawing)
-* **Architecture:** Modular file structure (Separated Logic, Physics, and UI)
+* **Rendering:** GLSL fragment shader through `CustomPainter`
+* **Sensors:** `sensors_plus`
+* **Vibration:** `vibration`
+* **Settings:** `shared_preferences`
 
 ## 📂 Project Structure
 
-The project has been refactored for professional maintainability:
-
 ```text
 lib/
-├── main.dart                   # Entry point (Orientation lock & System UI config)
-├── constants/
-│   └── app_colors.dart         # Theme colors (Navy & Cyan)
-├── screens/
-│   └── timer_screen.dart       # Main UI logic (Sensors, Timer Loop, State)
+├── main.dart                   # Entry point, theme, turning with the phone
+├── constants/app_colors.dart   # Palettes, made from one colour each
+├── screens/timer_screen.dart   # The screen: sensor, frames, layout
 ├── utils/
-│   ├── water_physics.dart      # The Spring-Mass physics simulation engine
-│   └── time_helper.dart        # Duration formatting logic
-└── widgets/
-    └── spring_water_clipper.dart # Custom Painter that draws the water shape
+│   ├── flow_timer.dart         # Countdown measured against the clock
+│   ├── flip_detector.dart      # Tells when the phone is turned over
+│   ├── water_physics.dart      # Sloshing as standing waves
+│   ├── settings.dart           # What is remembered between launches
+│   ├── system_bridge.dart      # Wallpaper colour and keeping the screen on
+│   └── time_helper.dart        # Time as digits and as words
+└── widgets/                    # Water painter, buttons, sheets
+shaders/liquid.frag             # The water
 ```
+
+See [DESIGN.md](DESIGN.md) for the colours and design rules.
 
 ## 🚀 Getting Started
 
 1.  Clone the repository:
     ```bash
-    git clone [https://github.com/RupeshKankrej/time_rise.git](https://github.com/RupeshKankrej/time_rise.git)
+    git clone https://github.com/RupeshKankrej/time_rise.git
     ```
 2.  Install dependencies:
     ```bash
     flutter pub get
     ```
-3.  Run on a physical device (Sensors required):
+3.  Run it. A real phone is best; without a motion sensor, drag sideways to tilt and flip from settings:
     ```bash
     flutter run
     ```

@@ -1,0 +1,84 @@
+---
+name: Time Flow
+description: The time painted on pool tiles, with real-looking water rising over it.
+fonts:
+  digits: Anybody (variable, bundled, SIL Open Font License)
+  interface: the system font (San Francisco, Roboto)
+seeds:
+  system: "Android wallpaper accent, or #007AFF on iPhone"
+  pool: "#12B5D0"
+  tea: "#E07A1F"
+  lime: "#63B32E"
+  rose: "#E8477C"
+  grape: "#8456EC"
+luminance:
+  light: { wall: 0.88, ink: 0.008, shallow: 0.62, deep: 0.32 }
+  dark: { wall: 0.02, ink: 0.88, shallow: 0.36, deep: 0.16 }
+---
+
+# Design
+
+## The idea
+
+The phone is a tiled pool seen through its front glass. The time is painted on
+the back wall. Water rises over it as time passes, so elapsed time is something
+you see before you read it.
+
+## Colour
+
+Every palette is made from one seed colour by `PoolColors.from`. Four roles,
+each with a **fixed luminance**, so only the hue changes and contrast holds for
+any seed, even one from a wallpaper:
+
+| Role | Used for |
+|---|---|
+| wall | tiles, small label backgrounds |
+| ink | painted digits, icons, the main button |
+| shallow | light scattered in the water, surface glow |
+| deep | what colour survives going down through the water |
+
+- Palettes: System (default), Pool, Tea, Lime, Rose, Grape.
+- Each follows the phone's light or dark mode: white tile with dark paint, or
+  dark tile with pale paint.
+- `test/contrast_test.dart` measures the rendered pixels. Digits must stay at or
+  above 3:1 on dry tile and under water. Never tune a colour by eye without it.
+- Sheets use a Material colour scheme from the same seed.
+
+## Type
+
+- Digits: Anybody at weight 850. The font's own width axis fits them to the
+  screen; they are never stretched. One line per unit, two digits per line, equal
+  cells so the time does not shift as it counts.
+- Digits stand on tile lines, and their height is a whole number of tiles.
+- "TIME UP" uses weight 700.
+- Everything else is the system font in Material text styles.
+
+## Water
+
+All in `shaders/liquid.frag`, one pass.
+
+- The surface is a band, not a line: we look slightly down on it, so the front
+  and back edges show and it reflects the wall.
+- Below it, tiles and digits bend, darken with depth and catch a moving net of
+  light. Bubbles rise. Water climbs the glass at the sides.
+- `WaterPhysics` moves it as four standing waves. The shader draws the same
+  formula, so change both together.
+- The water is the progress bar. An empty timer keeps a little water at the
+  bottom; a full one covers the top.
+
+## Controls
+
+- Three positions along the bottom: reset (only when paused or finished), the
+  main button, settings. The main button is solid ink; the others are drops of
+  glass.
+- While the timer runs, only pause and settings show.
+- Tap the time for exact hours, minutes and seconds. Presets show when stopped.
+- Every flip has a button equivalent.
+
+## Motion
+
+- Full frame rate while water moves, about 30 fps once calm, none when the timer
+  is stopped and the water is still.
+- Reduced motion: flat, still water that steps once a second.
+- Text on the main screen grows to 1.5 times at most so it never covers the
+  digits. Sheets grow in full.
