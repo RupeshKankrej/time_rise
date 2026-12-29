@@ -65,6 +65,7 @@ class LiquidPainter extends CustomPainter {
     put(colors.isDark ? 1 : 0);
     putColor(colors.wall);
     putColor(colors.ink);
+    putColor(colors.wetInk);
     putColor(colors.shallow);
     putColor(colors.deep);
     shader.setImageSampler(0, digits, filterQuality: FilterQuality.low);

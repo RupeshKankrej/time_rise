@@ -197,12 +197,12 @@ void main() {
     await tester.tap(find.byIcon(Icons.tune_rounded));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    await tester.tap(find.text('Tea'));
+    await tester.tap(find.text('Whisky'));
     await tester.tap(find.byType(Switch).first);
     await tester.pump();
     final reloaded = await Settings.load();
     expect(reloaded.showButtons, isFalse);
-    expect(reloaded.palette, PoolPalette.tea);
+    expect(reloaded.palette, PoolPalette.whisky);
     expect(reloaded.countOvertime, isTrue);
     await close(tester);
   });

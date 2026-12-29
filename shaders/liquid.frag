@@ -14,6 +14,7 @@ uniform vec4 uModes;     // standing waves, fractions of the width
 uniform float uDark;     // 1 for the dark theme
 uniform vec3 uWall;
 uniform vec3 uInk;
+uniform vec3 uWetInk;
 uniform vec3 uShallow;
 uniform vec3 uDeep;
 uniform sampler2D uDigits;
@@ -123,7 +124,6 @@ vec3 dryWall(vec2 p, float surface) {
 }
 
 vec3 underWater(vec2 p, float surface, float edge) {
-  vec3 absorb = -log(clamp(uDeep, 0.03, 0.97));
   float depth = max(p.y - surface, 0.0);
   vec2 n = vec2(noise(p * 0.020 + vec2(uTime * 0.25, 0.0)),
                 noise(p * 0.024 + vec2(4.0, uTime * 0.2))) - 0.5;
@@ -142,27 +142,29 @@ vec3 underWater(vec2 p, float surface, float edge) {
   float focus = 0.35 + 0.65 * (1.0 - exp(-depth / 90.0));
   float net = lightNet(lit, focus, uTime);
   float fade = 0.12 + 0.88 * exp(-depth / 260.0);
-  vec3 bottom = back(r);
-  bottom *= 0.89 + 0.70 * net * fade;
-  bottom += uShallow * net * fade * 0.30 * uDark;
 
-  float path = 0.30 + depth / mix(900.0, 1500.0, uDark);
-  vec3 col = bottom * exp(-absorb * path * mix(0.95, 0.65, uDark));
-  col += uShallow * (1.0 - exp(-path * 0.9)) * mix(0.30, 0.52, uDark) *
-         mix(1.0, 0.45, clamp(depth / 700.0, 0.0, 1.0));
+  vec3 col = mix(uShallow, uDeep, smoothstep(0.0, uSize.y * 0.85, depth));
+  float shade = dot(wall(r), vec3(1)) / dot(uWall, vec3(1));
+  col *= mix(1.0, shade, 0.45) * (0.93 + 0.30 * net * fade);
+  col += uShallow * net * fade * 0.32;
 
   // shafts of light falling from the surface
   float s = p.x + depth * 0.32;
   float shaft = noise(vec2(s * 0.030 + uTime * 0.18, uTime * 0.26)) *
                 noise(vec2(s * 0.075 - uTime * 0.22, 3.0));
-  col += uShallow * smoothstep(0.18, 0.62, shaft) * 0.26 * exp(-depth / 210.0);
+  col += uShallow * smoothstep(0.18, 0.62, shaft) * 0.32 * exp(-depth / 300.0);
+
+  // The paint turns pale under water, so the water can be deep in colour.
+  vec2 uv = r / uSize;
+  float paint = uv.y < 1.0 && uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 ? texture(uDigits, uv).a : 0.0;
+  col = mix(col, mix(uWetInk * (0.96 + 0.08 * net * fade), col, 0.03 + 0.05 * depth / uSize.y), paint);
 
   col += mix(uShallow, vec3(1), 0.6) * bubbles(p) * 0.45 * step(8.0, depth);
   col *= 1.0 - 0.30 * exp(-edge / 16.0);
 
   col *= 1.0 - 0.42 * exp(-depth / 3.2);  // dark line under the surface
   col += mix(uShallow, vec3(1), 0.7) * 0.75 * smoothstep(1.9, 0.2, depth);
-  col += uShallow * 0.22 * exp(-depth / 26.0);
+  col += uShallow * 0.12 * exp(-depth / 26.0);
   return col;
 }
 

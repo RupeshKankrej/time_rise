@@ -53,22 +53,22 @@ Future<List<double>> _render(
 }
 
 void main() {
-  final seeds = {
-    'system blue': const Color(0xFF007AFF),
-    for (final p in PoolPalette.values)
-      if (p.seed != null) p.label: p.seed!,
-    // wallpapers can give anything
-    'yellow wallpaper': const Color(0xFFFFEB3B),
-    'grey wallpaper': const Color(0xFF808080),
-    'dark red wallpaper': const Color(0xFF7A0010),
+  // name: palette and accent. Wallpapers can give any accent.
+  const blue = Color(0xFF007AFF);
+  final cases = {
+    for (final p in PoolPalette.values) p.label: (p, blue),
+    'yellow wallpaper': (PoolPalette.system, const Color(0xFFFFEB3B)),
+    'grey wallpaper': (PoolPalette.system, const Color(0xFF808080)),
+    'dark red wallpaper': (PoolPalette.system, const Color(0xFF7A0010)),
   };
 
   testWidgets('digits stay readable, dry and under water', (tester) async {
     await tester.runAsync(() async {
       final program = await ui.FragmentProgram.fromAsset('shaders/liquid.frag');
-      for (final MapEntry(key: name, value: seed) in seeds.entries) {
+      for (final MapEntry(key: name, value: (palette, accent))
+          in cases.entries) {
         for (final brightness in Brightness.values) {
-          final colors = PoolColors.from(seed, brightness);
+          final colors = palette.colors(brightness, accent: accent);
           for (final level in [0.0, 0.5, 1.0]) {
             final ink = await _render(
               program,

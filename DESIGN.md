@@ -4,16 +4,19 @@ description: The time painted on a sunlit wall, with real-looking water rising o
 fonts:
   digits: Anybody (variable, bundled, SIL Open Font License)
   interface: the system font (San Francisco, Roboto)
-seeds:
-  system: "Android wallpaper accent, or #007AFF on iPhone"
-  pool: "#12B5D0"
-  tea: "#E07A1F"
-  lime: "#63B32E"
-  rose: "#E8477C"
-  grape: "#8456EC"
+palettes: # wall, water near the surface, water far down
+  system: "accent, accent, accent with hue +10 and saturation x0.78"
+  lagoon: ["#F6E9D0", "#10B5A6", "#0B3F8F"]
+  atlantic: ["#E3ECF9", "#22B8E8", "#2A2FA8"]
+  sunset: ["#FFE7D6", "#FF6A2B", "#8E1452"]
+  absinthe: ["#EFF4D8", "#5FB02E", "#0B5A4A"]
+  berry: ["#FCE4E2", "#F0406A", "#5A1270"]
+  whisky: ["#F8E8C8", "#E08A10", "#7A2408"]
+  dusk: ["#ECE4FA", "#A04BEF", "#2A1C86"]
+  ink: ["#E8ECF0", "#5D7FA3", "#101E33"]
 luminance:
-  light: { wall: 0.88, ink: 0.008, shallow: 0.62, deep: 0.32 }
-  dark: { wall: 0.02, ink: 0.88, shallow: 0.36, deep: 0.16 }
+  light: { wall: 0.85, ink: 0.012, wetInk: 0.95, shallow: 0.165, deep: 0.042 }
+  dark: { wall: 0.013, ink: 0.87, wetInk: 0.95, shallow: 0.15, deep: 0.028 }
 ---
 
 # Design
@@ -30,25 +33,31 @@ ribbed glass, sand and terrazzo were tried and set aside.
 
 ## Colour
 
-Every palette is made from one seed colour by `PoolColors.from`. Four roles,
-each with a **fixed luminance**, so only the hue changes and contrast holds for
-any seed, even one from a wallpaper:
+A palette is three colours: the wall, the water near the surface and the water
+far down. The water always runs between **two hues**; one hue in two shades looks
+like flat candy.
 
 | Role | Used for |
 |---|---|
 | wall | the wall, small label backgrounds |
 | ink | painted digits, icons, the main button |
-| shallow | light scattered in the water, surface glow |
-| deep | what colour survives going down through the water |
+| wetInk | the digits where water covers them, always pale |
+| shallow, deep | the water, top to bottom |
 
+- The digits turn from ink to pale at the surface. That is what lets the water be
+  deep in colour: dark digits under water would force it to stay pastel.
+- Each role has a **fixed luminance** and the palette gives only hue and
+  saturation, so contrast holds for any colours, even from a wallpaper.
+- Dark walls take the hue of the deep water, never of the light wall, which turns
+  brown when darkened.
 - Android's wallpaper accent is muted, so its saturation is raised to at least
   0.65 unless it is truly grey.
-- Palettes: System (default), Pool, Tea, Lime, Rose, Grape.
+- Nine choices in a grid of three by three, System first and by default.
 - Each follows the phone's light or dark mode: a pale wall with dark paint, or
-  a dark wall with pale paint.
+  a dark wall with pale paint. The water is nearly the same in both.
 - `test/contrast_test.dart` measures the rendered pixels. Digits must stay at or
   above 3:1 on dry wall and under water. Never tune a colour by eye without it.
-- Sheets use a Material colour scheme from the same seed.
+- Sheets use a Material colour scheme made from the shallow water.
 
 ## Type
 

@@ -59,8 +59,6 @@ class Settings extends ChangeNotifier {
     notifyListeners();
   }
 
-  Color seedFor(PoolPalette palette) => palette.seed ?? _systemAccent;
-
-  PoolColors colors(Brightness brightness) =>
-      PoolColors.from(seedFor(palette), brightness);
+  PoolColors colors(Brightness brightness, [PoolPalette? of]) =>
+      (of ?? palette).colors(brightness, accent: _systemAccent);
 }

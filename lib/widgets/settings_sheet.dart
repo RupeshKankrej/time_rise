@@ -63,10 +63,7 @@ class _SettingsSheet extends StatelessWidget {
                     _Swatch(
                       width: (constraints.maxWidth - 24) / 3,
                       label: palette.label,
-                      colors: PoolColors.from(
-                        settings.seedFor(palette),
-                        theme.brightness,
-                      ),
+                      colors: settings.colors(theme.brightness, palette),
                       selected: settings.palette == palette,
                       onTap: () => settings.palette = palette,
                     ),
@@ -167,7 +164,7 @@ class _Swatch extends StatelessWidget {
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    stops: const [0, 0.4, 0.4, 1],
+                    stops: const [0, 0.28, 0.28, 1],
                     colors: [
                       colors.wall,
                       colors.wall,
@@ -177,7 +174,7 @@ class _Swatch extends StatelessWidget {
                   ),
                 ),
                 child: selected
-                    ? Icon(Icons.check_rounded, color: colors.ink, size: 28)
+                    ? Icon(Icons.check_rounded, color: colors.wetInk, size: 28)
                     : null,
               ),
               const SizedBox(height: 6),

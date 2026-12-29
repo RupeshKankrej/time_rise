@@ -14,7 +14,7 @@ The time is painted on a sunlit wall and water rises over it as the seconds pass
 * **📱 Tilt and slosh:** The surface stays level with the ground using the **accelerometer**, and moves as standing waves, like water in a tank.
 * **🔄 Flip to restart:** Turn the phone over to reset and start again.
 * **⏱️ Accurate:** The countdown follows the clock, so slow frames cannot make it drift.
-* **🎨 Palettes:** Matches your Android wallpaper colour or iPhone's system blue by default, with five more in settings. All of them follow light and dark mode.
+* **🎨 Palettes:** Matches your Android wallpaper colour or iPhone's system blue by default, with eight more in settings, each running through two hues. The digits change colour where the water covers them. All follow light and dark mode.
 * **➕ Overtime:** Optionally keeps counting after zero.
 * **📳 Vibrates at zero**, and keeps the screen on while the timer runs.
 * **♿ Accessible:** Supports screen readers, large text and reduced motion, with digit contrast checked by tests.
@@ -32,7 +32,7 @@ The time is painted on a sunlit wall and water rises over it as the seconds pass
 ```text
 lib/
 ├── main.dart                   # Entry point, theme, turning with the phone
-├── constants/app_colors.dart   # Palettes, made from one colour each
+├── constants/app_colors.dart   # Palettes, three colours each
 ├── screens/timer_screen.dart   # The screen: sensor, frames, layout
 ├── utils/
 │   ├── flow_timer.dart         # Countdown measured against the clock

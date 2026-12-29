@@ -318,9 +318,12 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
     final colors = widget.settings.colors(Theme.of(context).brightness);
     final media = MediaQuery.of(context);
     final phase = _timer.phase;
+    // Turned over, the status bar is at the bottom of the tank.
+    final statusBarWet =
+        _timer.progress > (widget.upsideDown.value ? 0.05 : 0.95);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value:
-          (colors.isDark
+          (colors.isDark || statusBarWet
                   ? SystemUiOverlayStyle.light
                   : SystemUiOverlayStyle.dark)
               .copyWith(
