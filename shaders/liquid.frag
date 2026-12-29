@@ -21,6 +21,7 @@ uniform sampler2D uDigits;
 out vec4 fragColor;
 
 const float PI = 3.14159265;
+const float BAND = 22.0;  // how much of the surface shows from above, px
 
 float hash(vec2 p) {
   p = fract(p * vec2(0.12334, 0.45621));
@@ -35,16 +36,34 @@ float noise(vec2 p) {
              mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }
 
-// The net of light on a pool floor: three turned cell layers, bright where
-// cells meet.
-float caustic(vec2 p, float t) {
-  mat3 m = mat3(-2.0, -1.0, 2.0, 3.0, -2.0, 1.0, 1.0, 2.0, 2.0);
-  vec3 a = vec3(p * 0.62, t * 0.16) * m;
-  vec3 b = a * m * 0.4;
-  vec3 c = b * m * 0.3;
-  float d = min(min(length(0.5 - fract(a)), length(0.5 - fract(b))),
-                length(0.5 - fract(c)));
-  return clamp(pow(d, 6.0) * 34.0, 0.0, 1.6);
+// Light focused by the ripples above, as it lands on the wall. Each ripple
+// bends the light sideways; where neighbouring rays cross, the area they cover
+// shrinks and the light gets bright. focus is how far the light has travelled:
+// 0 is even light, about 1 is sharp lines.
+float lightNet(vec2 p, float focus, float t) {
+  const mat2 turn = mat2(-0.737, 0.676, -0.676, -0.737);
+  float bendBy = 0.36 * focus;
+  vec2 dir = vec2(0.966, 0.259);
+  float k = 0.030;
+  vec2 q = p;
+  for (int i = 0; i < 6; i++) {
+    q -= dir * (bendBy / k) * cos(dot(p, dir) * k + t * (0.55 + 9.0 * k) + float(i) * 1.9);
+    dir = turn * dir;
+    k *= 1.27;
+  }
+  dir = vec2(0.966, 0.259);
+  k = 0.030;
+  float xx = 1.0, yy = 1.0, xy = 0.0;
+  for (int i = 0; i < 6; i++) {
+    float h = bendBy * sin(dot(q, dir) * k + t * (0.55 + 9.0 * k) + float(i) * 1.9);
+    xx -= h * dir.x * dir.x;
+    yy -= h * dir.y * dir.y;
+    xy -= h * dir.x * dir.y;
+    dir = turn * dir;
+    k *= 1.27;
+  }
+  float gathered = 1.0 / (abs(xx * yy - xy * xy) + 0.16);
+  return clamp((gathered - 0.55) * 0.30, 0.0, 1.5);
 }
 
 // Same formula as WaterPhysics.heightAt. z is 0 at the front glass and 1 at
@@ -54,9 +73,10 @@ float surfaceAt(float x, float z) {
   float h = -uSlope * (u - 0.5) + uModes.x * cos(PI * u) +
             uModes.y * cos(2.0 * PI * u) + uModes.z * cos(3.0 * PI * u) +
             uModes.w * cos(4.0 * PI * u);
-  float ripple = 1.6 * sin(u * 9.0 + uTime * 1.7 + z * 2.6) +
-                 sin(u * 17.0 - uTime * 2.3 + z * 4.1);
-  return uSurface - h * uSize.x - ripple * mix(0.35, 1.0, uFlow) - z * 32.0;
+  float ripple = 1.5 * sin(u * 8.0 + uTime * 1.5 + z * 2.2) +
+                 0.8 * sin(u * 19.0 - uTime * 2.4 + z * 3.7) +
+                 0.4 * sin(u * 43.0 + uTime * 3.9 - z * 5.0);
+  return uSurface - h * uSize.x - ripple * mix(0.35, 1.0, uFlow) - z * BAND;
 }
 
 // Plain wall with daylight from the top left, crossed by soft window bars.
@@ -99,25 +119,26 @@ float bubbles(vec2 p) {
 vec3 dryWall(vec2 p, float rear) {
   float d = max(rear - p.y, 0.0);
   vec3 col = back(p);
-  col += uShallow * caustic(vec2(p.x * 0.012, p.y * 0.007 + 1.0), uTime) *
-         mix(0.16, 0.10, uDark) * exp(-d / 90.0);
+  col += uShallow * lightNet(vec2(p.x, d * 0.45), 0.8, uTime) *
+         mix(0.16, 0.10, uDark) * exp(-d / 70.0);
   return col * (1.0 - 0.10 * exp(-d / 9.0));
 }
 
 // the surface itself, seen from above
 vec3 waterTop(vec2 p, float rear, float front, vec3 absorb) {
   float z = clamp((front - p.y) / (front - rear), 0.0, 1.0);
-  float bump = 0.13 * cos(p.x * 0.045 + uTime * 1.1 + z * 2.5) +
-               0.10 * cos(p.x * 0.083 - uTime * 1.6 + z * 4.0) +
-               0.06 * cos(p.x * 0.151 + uTime * 2.1 - z * 3.0);
+  // slope of the small ripples running across the surface
+  float bump = 0.10 * cos(p.x * 0.052 + uTime * 1.3 + z * 5.0) +
+               0.08 * cos(p.x * 0.097 - uTime * 1.9 - z * 7.0) +
+               0.06 * cos(p.x * 0.210 + uTime * 2.8 + z * 11.0);
   vec3 sky = mix(mix(uWall, vec3(1), 0.55), mix(uWall, uShallow, 0.45), uDark);
   vec3 through = back(p + vec2(bump * 26.0, 18.0 * (1.0 - z))) *
                  exp(-absorb * 0.35) + uShallow * 0.12;
   vec3 mirror = mix(sky, back(vec2(p.x + bump * 36.0, 2.0 * rear - p.y - 4.0)), 0.55);
   vec3 col = mix(through, mirror, clamp(mix(0.20, 0.78, pow(z, 1.4)) + bump * 0.7, 0.0, 1.0));
-  // glints: long and soft, fading at both edges of the band
-  col += mix(uShallow, vec3(1), 0.75) * smoothstep(0.13, 0.29, bump) *
-         4.0 * z * (1.0 - z) * mix(0.55, 0.35, uDark);
+  // a soft sheen along the ripples
+  col += mix(uShallow, vec3(1), 0.75) * smoothstep(-0.05, 0.24, bump) *
+         sin(PI * z) * mix(0.22, 0.14, uDark);
   return col * (1.0 - 0.20 * smoothstep(0.88, 1.0, z));
 }
 
@@ -125,19 +146,24 @@ vec3 underWater(vec2 p, float front, float edge, vec3 absorb) {
   float depth = max(p.y - front, 0.0);
   vec2 n = vec2(noise(p * 0.020 + vec2(uTime * 0.25, 0.0)),
                 noise(p * 0.024 + vec2(4.0, uTime * 0.2))) - 0.5;
-  vec2 bend = n * 12.0 + 2.0 * exp(-depth / 420.0) *
-      vec2(sin(p.y * 0.055 + uTime * 1.3), cos(p.x * 0.045 - uTime * 1.1));
+  // Glass on one side, wall on the other: things shift and swell a little,
+  // most just below the moving surface.
+  float stir = 0.35 + 0.65 * exp(-depth / 60.0);
+  vec2 bend = n * 9.0 * stir + stir *
+      vec2(1.6 * sin(p.y * 0.045 + uTime * 1.3), 1.2 * cos(p.x * 0.040 - uTime * 1.1));
   vec2 r = p + bend;
   r.x = (r.x - uSize.x * 0.5) * 0.97 + uSize.x * 0.5;  // water magnifies
   r.y -= 7.0 * smoothstep(0.0, 30.0, depth);
 
-  // The light comes through the surface, so its net rises and leans with it.
-  vec2 lit = vec2(r.x + uSlope * depth * 0.7, r.y - uSurface * 0.7);
-  float net = caustic(lit * vec2(0.0085, 0.0100) + n * 0.10, uTime);
-  float fade = 0.35 + 0.65 * exp(-depth / 520.0);
+  // Light comes in through the surface, so the net hangs from it: soft at
+  // first, sharp a little way down, then washed out in the deep.
+  vec2 lit = vec2(r.x + uSlope * depth * 0.7, (r.y - uSurface) * 0.62);
+  float focus = 0.35 + 0.65 * (1.0 - exp(-depth / 90.0));
+  float net = lightNet(lit, focus, uTime);
+  float fade = 0.12 + 0.88 * exp(-depth / 260.0);
   vec3 bottom = back(r);
-  bottom *= 0.86 + 0.50 * net * fade;
-  bottom += uShallow * net * fade * 0.20 * uDark;
+  bottom *= 0.89 + 0.70 * net * fade;
+  bottom += uShallow * net * fade * 0.30 * uDark;
 
   float path = 0.30 + depth / mix(900.0, 1500.0, uDark);
   vec3 col = bottom * exp(-absorb * path * mix(0.95, 0.65, uDark));
@@ -146,8 +172,8 @@ vec3 underWater(vec2 p, float front, float edge, vec3 absorb) {
 
   // shafts of light falling from the surface
   float s = p.x + depth * 0.32;
-  float shaft = noise(vec2(s * 0.030 + uTime * 0.05, uTime * 0.13)) *
-                noise(vec2(s * 0.075 - uTime * 0.07, 3.0));
+  float shaft = noise(vec2(s * 0.030 + uTime * 0.18, uTime * 0.26)) *
+                noise(vec2(s * 0.075 - uTime * 0.22, 3.0));
   col += uShallow * smoothstep(0.18, 0.62, shaft) * 0.26 * exp(-depth / 210.0);
 
   col += mix(uShallow, vec3(1), 0.6) * bubbles(p) * 0.45 * step(8.0, depth);

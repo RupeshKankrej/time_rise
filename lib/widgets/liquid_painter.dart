@@ -33,9 +33,10 @@ class LiquidPainter extends CustomPainter {
   final PoolColors colors;
 
   /// The resting surface in px from the top. Empty is just below the bottom
-  /// edge, full is just past the top.
+  /// edge. Full stops at the top of the screen with the surface still in view,
+  /// so the water meets the edge exactly when time is up.
   static double surfaceY(double height, double level) =>
-      ui.lerpDouble(height + 40, -60, level)!;
+      ui.lerpDouble(height + 30, 26, level)!;
 
   @override
   void paint(Canvas canvas, Size size) {

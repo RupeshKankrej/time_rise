@@ -65,12 +65,13 @@ All in `shaders/liquid.frag`, one pass.
 
 - The surface is a band, not a line: we look slightly down on it, so the front
   and back edges show and it reflects the wall.
-- Below it, digits bend, darken with depth and catch a moving net of
-  light. Bubbles rise. Water climbs the glass at the sides.
+- Below it, digits bend, shift slightly, darken with depth and catch light
+  focused by the ripples: soft near the surface, sharp a little below, faint in
+  the deep. Keep it subtle; an even, bright net looks like cells, not water. Bubbles rise. Water climbs the glass at the sides.
 - `WaterPhysics` moves it as four standing waves. The shader draws the same
   formula, so change both together.
 - The water is the progress bar. It starts below the bottom edge and ends
-  past the top.
+  at the top of the screen, with its surface still in view.
 - It never stands still: light and ripples move in every state, and the net of
   light rises and leans with the surface.
 
