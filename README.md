@@ -8,6 +8,8 @@ The time is painted on a sunlit wall and water rises over it as the seconds pass
 |---|---|---|---|
 | ![Ready](docs/screenshots/ready.png) | ![Running](docs/screenshots/running.png) | ![Dark](docs/screenshots/dark.png) | ![Time up](docs/screenshots/finished.png) |
 
+![On a tablet](docs/screenshots/tablet.png)
+
 ## ✨ Features
 
 * **💧 Realistic water:** A fragment shader bends the digits under the surface, colours light by depth, and adds moving light, reflections and bubbles.
