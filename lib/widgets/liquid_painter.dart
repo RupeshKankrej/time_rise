@@ -9,7 +9,7 @@ import 'package:time_flow/utils/water_physics.dart';
 class Water extends ChangeNotifier {
   final WaterPhysics physics = WaterPhysics();
 
-  /// Seconds of ripple so far, and how strong the ripple is (0 to 1).
+  /// Seconds of ripple so far, and how strong it is: 0 for reduced motion.
   double time = 8;
   double flow = 1;
 
@@ -32,10 +32,10 @@ class LiquidPainter extends CustomPainter {
   final Water water;
   final PoolColors colors;
 
-  /// The resting surface in px from the top. An empty timer keeps a little
-  /// water at the bottom; a full one rises just past the top edge.
+  /// The resting surface in px from the top. Empty is just below the bottom
+  /// edge, full is just past the top.
   static double surfaceY(double height, double level) =>
-      ui.lerpDouble(height * 0.93, -60, level)!;
+      ui.lerpDouble(height + 40, -60, level)!;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -53,8 +53,12 @@ class LiquidPainter extends CustomPainter {
     put(water.time);
     put(water.flow);
     put(surfaceY(size.height, physics.level));
-    put(physics.slope);
-    physics.modes.forEach(put);
+    // The first few drops have nothing to slosh with.
+    final body = (physics.level / 0.06).clamp(0.0, 1.0);
+    put(physics.slope * body);
+    for (final mode in physics.modes) {
+      put(mode * body);
+    }
     put(tileSize(size.width));
     put(colors.isDark ? 1 : 0);
     putColor(colors.wall);

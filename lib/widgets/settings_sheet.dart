@@ -89,6 +89,15 @@ class _SettingsSheet extends StatelessWidget {
               value: settings.countOvertime,
               onChanged: (value) => settings.countOvertime = value,
             ),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Show play and pause'),
+              subtitle: const Text(
+                'When off, turn the phone over to start and restart',
+              ),
+              value: settings.showButtons,
+              onChanged: (value) => settings.showButtons = value,
+            ),
             if (flip != null)
               ListTile(
                 contentPadding: EdgeInsets.zero,

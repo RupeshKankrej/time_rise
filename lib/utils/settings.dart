@@ -29,6 +29,9 @@ class Settings extends ChangeNotifier {
   set countOvertime(bool value) =>
       _save(_prefs.setBool('countOvertime', value));
 
+  bool get showButtons => _prefs.getBool('showButtons') ?? false;
+  set showButtons(bool value) => _save(_prefs.setBool('showButtons', value));
+
   bool get flipHintSeen => _prefs.getBool('flipHintSeen') ?? false;
   void markFlipHintSeen() {
     if (!flipHintSeen) _save(_prefs.setBool('flipHintSeen', true));

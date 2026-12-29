@@ -6,7 +6,7 @@
 precision highp float;
 
 uniform vec2 uSize;
-uniform float uTime;     // seconds of ripple, stops when the water is still
+uniform float uTime;     // seconds of ripple
 uniform float uFlow;     // 0 still, 1 rippling
 uniform float uSurface;  // resting surface, px from the top
 uniform float uSlope;    // rise across the width, left side up
@@ -138,7 +138,9 @@ vec3 underWater(vec2 p, float front, float edge, vec3 absorb) {
   r.x = (r.x - uSize.x * 0.5) * 0.97 + uSize.x * 0.5;  // water magnifies
   r.y -= 7.0 * smoothstep(0.0, 30.0, depth);
 
-  float net = caustic(r * vec2(0.0085, 0.0100) + n * 0.10, uTime);
+  // The light comes through the surface, so its net rises and leans with it.
+  vec2 lit = vec2(r.x + uSlope * depth * 0.7, r.y - uSurface * 0.7);
+  float net = caustic(lit * vec2(0.0085, 0.0100) + n * 0.10, uTime);
   float fade = 0.35 + 0.65 * exp(-depth / 520.0);
   vec3 bottom = back(r);
   bottom *= 0.86 + 0.50 * net * fade;

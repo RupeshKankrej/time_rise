@@ -65,24 +65,26 @@ All in `shaders/liquid.frag`, one pass.
   light. Bubbles rise. Water climbs the glass at the sides.
 - `WaterPhysics` moves it as four standing waves. The shader draws the same
   formula, so change both together.
-- The water is the progress bar. An empty timer keeps a little water at the
-  bottom; a full one covers the top.
+- The water is the progress bar. It starts below the bottom edge and ends
+  past the top.
+- It never stands still: light and ripples move in every state, and the net of
+  light rises and leans with the surface.
 
 ## Controls
 
-- Three positions along the bottom: reset (only when paused or finished), the
-  main button, settings. The main button is solid ink; the others are wall
-  colour with a thin ink outline. Flat fills only: the water is the one shiny
-  thing. Reset is a word, not an icon.
-- While the timer runs, only pause and settings show.
+- By default the only button is settings, bottom right. Turning the phone over
+  starts and restarts.
+- "Show play and pause" in settings adds a solid ink main button in the middle and
+  a "Reset" button on the left when paused or finished. They also appear with a
+  screen reader, and whenever the timer is paused.
+- Flat fills only: the water is the one shiny thing.
 - Tap the time for exact hours, minutes and seconds, typed or stepped with plus
-  and minus. Presets show when stopped.
-- Every flip has a button equivalent.
+  and minus. Presets show when ready or finished.
 
 ## Motion
 
-- Full frame rate while water moves, about 30 fps once calm, none when the timer
-  is stopped and the water is still.
+- Full frame rate while water moves, about 30 fps once calm, none when the app
+  is off screen. The phone may lock itself unless the timer is running.
 - Reduced motion: flat, still water that steps once a second.
 - Text on the main screen grows to 1.5 times at most so it never covers the
   digits. Sheets grow in full.

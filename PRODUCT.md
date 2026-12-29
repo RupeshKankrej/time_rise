@@ -21,6 +21,7 @@ The phone itself is the vessel. Tilt it and the liquid moves; flip it and the ti
 - The liquid level tracks elapsed time.
 - At zero: vibrate and wait. Counting overtime is an option in settings, off by default.
 - Settings lets the user pick the colour palette. The default follows the system palette on both Android and iPhone.
+- No play or pause on screen by default; a setting shows them.
 - Settings opens from one small floating button in a corner.
 - New dependencies need the owner's approval.
 
@@ -35,4 +36,4 @@ The phone itself is the vessel. Tilt it and the liquid moves; flip it and the ti
 4. The clock is the truth: the countdown must match real time.
 
 ## Accessibility & Inclusion
-Respect reduced motion, keep good contrast in every palette, support screen readers and large text. Flipping always has a button equivalent.
+Respect reduced motion, keep good contrast in every palette, support screen readers and large text. Flipping has a button equivalent: automatic with a screen reader, optional for everyone else.

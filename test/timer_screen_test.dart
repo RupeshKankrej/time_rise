@@ -18,11 +18,11 @@ void main() {
   late Settings settings;
   int vibrations = 0;
 
-  const hint = 'Turn your phone over to restart the timer';
+  const hint = 'Turn your phone over to start. Turn it again to restart.';
 
   Future<void> open(
     WidgetTester tester, {
-    Map<String, Object> saved = const {},
+    Map<String, Object> saved = const {'showButtons': true},
     MediaQueryData? media,
   }) async {
     SharedPreferences.setMockInitialValues(saved);
@@ -72,6 +72,12 @@ void main() {
     phone.add(AccelerometerEvent(x, y, 0, now));
     await tester.pump();
     await tester.pump();
+  }
+
+  // Water never stops moving, so pumpAndSettle would wait for ever.
+  Future<void> settle(WidgetTester tester) async {
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
   }
 
   Future<void> close(WidgetTester tester) =>
@@ -131,11 +137,7 @@ void main() {
     await pass(tester, const Duration(seconds: 30));
     expect(vibrations, 1);
     expect(find.bySemanticsLabel('Time’s up'), findsOneWidget);
-    // Nothing left to draw: the screen goes quiet.
-    for (int i = 0; i < 100; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
-    expect(tester.binding.hasScheduledFrame, isFalse);
+    expect(tester.binding.hasScheduledFrame, isTrue); // water still moves
 
     await tester.tap(find.bySemanticsLabel('Start again'));
     await tester.pump();
@@ -144,9 +146,36 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('play and pause are hidden unless asked for or needed', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await open(tester, saved: {});
+    expect(find.bySemanticsLabel('Start'), findsNothing);
+    await tilt(tester, 0, -9.8);
+    expect(find.bySemanticsLabel('1 minute left'), findsOneWidget);
+    expect(find.bySemanticsLabel('Pause'), findsNothing);
+    settings.showButtons = true;
+    await tester.tap(find.byIcon(Icons.tune_rounded));
+    await settle(tester);
+    await tester.tap(find.byTooltip('Close'));
+    await settle(tester);
+    expect(find.bySemanticsLabel('Pause'), findsOneWidget);
+    await close(tester);
+
+    await open(
+      tester,
+      saved: {},
+      media: const MediaQueryData(accessibleNavigation: true),
+    );
+    expect(find.bySemanticsLabel('Start'), findsOneWidget);
+    await close(tester);
+    semantics.dispose();
+  });
+
   testWidgets('counts overtime when asked to', (tester) async {
     final semantics = tester.ensureSemantics();
-    await open(tester, saved: {'countOvertime': true});
+    await open(tester, saved: {'countOvertime': true, 'showButtons': true});
     await tester.tap(find.bySemanticsLabel('Start'));
     await pass(tester, const Duration(seconds: 60));
     await pass(tester, const Duration(seconds: 75));
@@ -169,9 +198,10 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     await tester.tap(find.text('Tea'));
-    await tester.tap(find.byType(Switch));
+    await tester.tap(find.byType(Switch).first);
     await tester.pump();
     final reloaded = await Settings.load();
+    expect(reloaded.showButtons, isFalse);
     expect(reloaded.palette, PoolPalette.tea);
     expect(reloaded.countOvertime, isTrue);
     await close(tester);
@@ -200,7 +230,7 @@ void main() {
   testWidgets('sets an exact time by typing or stepping', (tester) async {
     await open(tester);
     await tester.tapAt(const Offset(195, 300));
-    await tester.pumpAndSettle();
+    await settle(tester);
     final fields = find.byType(TextField);
     await tester.enterText(fields.at(1), '0');
     await tester.pump();
@@ -210,7 +240,7 @@ void main() {
     await tester.tap(find.byTooltip('Seconds down'));
     await tester.pump();
     await tester.tap(set);
-    await tester.pumpAndSettle();
+    await settle(tester);
     expect(settings.duration, const Duration(minutes: 90, seconds: 59));
     await close(tester);
   });
@@ -218,12 +248,12 @@ void main() {
   testWidgets('fits a narrow phone', (tester) async {
     await open(tester);
     tester.view.physicalSize = const Size(320, 568);
-    await tester.pumpAndSettle();
+    await settle(tester);
     expect(tester.takeException(), isNull);
     final last = find.textContaining('45');
     expect(tester.getRect(last).right, lessThan(320));
     await tester.tap(find.byIcon(Icons.tune_rounded));
-    await tester.pumpAndSettle();
+    await settle(tester);
     expect(tester.takeException(), isNull);
     await close(tester);
   });

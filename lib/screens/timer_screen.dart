@@ -223,8 +223,9 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
     return TimeHelper.rows(TimeHelper.roundUp(_timer.remaining));
   }
 
-  /// Asks for a frame unless one is on its way. Nothing is scheduled while the
-  /// water is still and the timer stopped, so an idle screen costs nothing.
+  /// Asks for a frame unless one is on its way. Water never stands still, so
+  /// this goes on while the app is on screen. The phone is kept awake only
+  /// while the timer runs, so a forgotten timer still lets it lock.
   void _wake([Duration delay = Duration.zero]) {
     if (_frame != null) return;
     if (delay > Duration.zero) {
@@ -265,14 +266,12 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
         ..tiltTo(physics.slope + gap * (1 - math.exp(-dt * 14)))
         ..update(dt, level);
       calm = gap.abs() < 0.012 && physics.isSettled(level);
-      final flow = _isRunning || !calm ? 1.0 : 0.0;
-      _water.flow += (flow - _water.flow) * (1 - math.exp(-dt * 1.6));
-      _water.time += dt * _water.flow;
+      _water.flow = 1;
+      _water.time += dt;
       _water.changed();
     }
 
-    final busy = !calm || (!_reduceMotion && _water.flow > 0.02);
-    if (_isRunning || _countsOvertime || busy) {
+    if (_isRunning || _countsOvertime || !_reduceMotion) {
       _lastFrame = now;
       _wake(
         _reduceMotion
@@ -391,7 +390,9 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
                       children: [
                         _top(colors, phase),
                         const Spacer(),
-                        if (phase == TimerPhase.idle) _presets(colors),
+                        if (phase == TimerPhase.idle ||
+                            phase == TimerPhase.finished)
+                          _presets(colors),
                         const SizedBox(height: 20),
                         _controls(colors, phase),
                       ],
@@ -437,7 +438,7 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
           const SizedBox(width: 10),
           Flexible(
             child: Text(
-              'Turn your phone over to restart the timer',
+              'Turn your phone over to start. Turn it again to restart.',
               style: _plaqueText(colors),
             ),
           ),
@@ -531,7 +532,15 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
       TimerPhase.paused => (Icons.play_arrow_rounded, 'Resume', _start),
       TimerPhase.finished => (Icons.replay_rounded, 'Start again', _restart),
     };
-    final canReset = phase == TimerPhase.paused || phase == TimerPhase.finished;
+    // Off by default: flipping is the control. A screen reader user cannot be
+    // expected to flip, and a paused timer must always offer a way on.
+    final showButtons =
+        widget.settings.showButtons ||
+        phase == TimerPhase.paused ||
+        MediaQuery.accessibleNavigationOf(context);
+    final canReset =
+        showButtons &&
+        (phase == TimerPhase.paused || phase == TimerPhase.finished);
     return Row(
       children: [
         Expanded(
@@ -553,13 +562,14 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
                 )
               : const SizedBox(),
         ),
-        PoolButton(
-          icon: icon,
-          label: label,
-          colors: colors,
-          onPressed: action,
-          primary: true,
-        ),
+        if (showButtons)
+          PoolButton(
+            icon: icon,
+            label: label,
+            colors: colors,
+            onPressed: action,
+            primary: true,
+          ),
         Expanded(
           child: Align(
             alignment: Alignment.centerRight,
