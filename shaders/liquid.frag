@@ -1,5 +1,5 @@
 #version 460 core
-// Water in a tiled pool, seen through its front glass. One pass:
+// Water in a glass tank against a sunlit wall. One pass:
 // wall and painted digits, bent and tinted where the water covers them.
 #include <flutter/runtime_effect.glsl>
 
@@ -11,7 +11,6 @@ uniform float uFlow;     // 0 still, 1 rippling
 uniform float uSurface;  // resting surface, px from the top
 uniform float uSlope;    // rise across the width, left side up
 uniform vec4 uModes;     // standing waves, fractions of the width
-uniform float uTile;     // tile size in px
 uniform float uDark;     // 1 for the dark theme
 uniform vec3 uWall;
 uniform vec3 uInk;
@@ -60,25 +59,19 @@ float surfaceAt(float x, float z) {
   return uSurface - h * uSize.x - ripple * mix(0.35, 1.0, uFlow) - z * 32.0;
 }
 
-vec3 tiles(vec2 p) {
-  vec2 g = p / uTile;
-  vec2 id = floor(g);
-  vec2 f = fract(g);
-  vec2 q = f * uTile;
-  float e = min(min(q.x, uTile - q.x), min(q.y, uTile - q.y));
-  vec3 c = uWall * (0.95 + 0.08 * hash(id));
-  // every tile is set at its own slight angle, so each catches light alone
-  vec2 lean = vec2(hash(id + 3.1), hash(id + 7.7)) - 0.5;
-  c *= 1.0 + mix(0.07, 0.22, uDark) * dot(f - 0.5, lean * 2.0 + vec2(-0.5, -0.7));
-  float bevel = smoothstep(3.4, 1.6, e) * smoothstep(0.9, 1.6, e);
-  c += mix(0.10, 0.07, uDark) * bevel * smoothstep(0.7, 0.0, f.y);
-  vec3 grout = uWall * mix(0.80, 0.50, uDark);
-  return mix(grout, c, smoothstep(0.7, 1.7, e)) * mix(1.05, 0.92, p.y / uSize.y);
+// Plain wall with daylight from the top left, crossed by soft window bars.
+vec3 wall(vec2 p) {
+  vec2 fromLight = (p - uSize * vec2(0.18, 0.12)) / (uSize * vec2(1.3, 1.0));
+  float light = smoothstep(1.25, -0.1, length(fromLight));
+  vec3 c = uWall * mix(mix(0.84, 0.70, uDark), mix(1.06, 1.55, uDark), light);
+  float across = p.x * 0.8 + p.y * 0.42;
+  float bars = smoothstep(0.0, 34.0, abs(mod(across, 230.0) - 115.0) - 7.0);
+  return c * mix(mix(0.93, 0.80, uDark), 1.02, bars);
 }
 
-// wall with the digits painted on it; the glaze shows through the paint
+// wall with the digits painted on it; its light falls on the paint too
 vec3 back(vec2 p) {
-  vec3 c = tiles(p);
+  vec3 c = wall(p);
   vec2 uv = p / uSize;
   if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return c;
   float paint = texture(uDigits, uv).a;

@@ -119,7 +119,7 @@ class _SettingsSheet extends StatelessWidget {
   }
 }
 
-/// A small tile, half under water, in the colours it stands for.
+/// A small sample, half under water, in the colours it stands for.
 class _Swatch extends StatelessWidget {
   const _Swatch({
     required this.width,

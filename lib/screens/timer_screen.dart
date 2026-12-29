@@ -597,7 +597,7 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
   }
 }
 
-/// A small label set into the wall, readable over tile or water.
+/// A small label set into the wall, readable over wall or water.
 class _Plaque extends StatelessWidget {
   const _Plaque({required this.colors, required this.child});
 

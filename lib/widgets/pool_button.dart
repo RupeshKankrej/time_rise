@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:time_flow/constants/app_colors.dart';
 
 /// A round button that floats on the water. The main one is solid ink, the
-/// others are wall colour, so both read the same over dry tile and water.
+/// others are wall colour, so both read the same over dry wall and water.
 class PoolButton extends StatelessWidget {
   const PoolButton({
     super.key,

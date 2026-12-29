@@ -16,8 +16,8 @@ class Water extends ChangeNotifier {
   void changed() => notifyListeners();
 }
 
-/// Tile width: whole tiles across any screen.
-double tileSize(double width) => width / (width / 32.5).round();
+/// The grid the digits stand on: about 32 px, in whole steps across any screen.
+double gridUnit(double width) => width / (width / 32.5).round();
 
 class LiquidPainter extends CustomPainter {
   LiquidPainter({
@@ -59,7 +59,6 @@ class LiquidPainter extends CustomPainter {
     for (final mode in physics.modes) {
       put(mode * body);
     }
-    put(tileSize(size.width));
     put(colors.isDark ? 1 : 0);
     putColor(colors.wall);
     putColor(colors.ink);
@@ -75,7 +74,7 @@ class LiquidPainter extends CustomPainter {
 }
 
 /// Draws [rows] as large as [area] allows, one above the other, standing on the
-/// tile lines. Only the alpha is used: the shader does the painting.
+/// grid lines. Only the alpha is used: the shader does the painting.
 ui.Image renderDigits({
   required List<String> rows,
   required Size size,
@@ -84,20 +83,20 @@ ui.Image renderDigits({
 }) {
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder)..scale(pixelRatio);
-  final tile = tileSize(size.width);
-  final rowTiles = (area.height / rows.length / tile).floor().clamp(3, 7);
-  final capHeight = (rowTiles - 1) * tile;
+  final unit = gridUnit(size.width);
+  final rowUnits = (area.height / rows.length / unit).floor().clamp(3, 7);
+  final capHeight = (rowUnits - 1) * unit;
   final width = area.width;
-  // Whole block centred, then moved onto the nearest tile line.
-  final blockHeight = (rowTiles * rows.length - 1) * tile;
-  final top = ((area.center.dy - blockHeight / 2) / tile).round() * tile;
+  // Whole block centred, then moved onto the nearest grid line.
+  final blockHeight = (rowUnits * rows.length - 1) * unit;
+  final top = ((area.center.dy - blockHeight / 2) / unit).round() * unit;
 
   for (int row = 0; row < rows.length; row++) {
     final text = rows[row];
     // Digits get equal cells so the time does not shift as it counts.
     final cells = int.tryParse(text) == null ? [text] : text.split('');
     final cellWidth = width / cells.length;
-    final baseline = top + row * rowTiles * tile + capHeight;
+    final baseline = top + row * rowUnits * unit + capHeight;
     for (int i = 0; i < cells.length; i++) {
       final painter = _fit(cells[i], capHeight, cellWidth, cells.length > 1);
       final x = area.left + cellWidth * (i + 0.5) - painter.width / 2;

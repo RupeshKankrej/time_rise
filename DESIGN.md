@@ -1,6 +1,6 @@
 ---
 name: Time Flow
-description: The time painted on pool tiles, with real-looking water rising over it.
+description: The time painted on a sunlit wall, with real-looking water rising over it.
 fonts:
   digits: Anybody (variable, bundled, SIL Open Font License)
   interface: the system font (San Francisco, Roboto)
@@ -20,9 +20,13 @@ luminance:
 
 ## The idea
 
-The phone is a tiled pool seen through its front glass. The time is painted on
-the back wall. Water rises over it as time passes, so elapsed time is something
-you see before you read it.
+The phone is a glass tank in front of a sunlit wall, with the time painted on the
+wall. Water rises over it as time passes, so elapsed time is something you see
+before you read it.
+
+The wall is plain on purpose: soft daylight from the top left, crossed by faint
+window bars. No pattern may compete with the digits or the water. Pool tiles,
+ribbed glass, sand and terrazzo were tried and set aside.
 
 ## Colour
 
@@ -32,7 +36,7 @@ any seed, even one from a wallpaper:
 
 | Role | Used for |
 |---|---|
-| wall | tiles, small label backgrounds |
+| wall | the wall, small label backgrounds |
 | ink | painted digits, icons, the main button |
 | shallow | light scattered in the water, surface glow |
 | deep | what colour survives going down through the water |
@@ -40,10 +44,10 @@ any seed, even one from a wallpaper:
 - Android's wallpaper accent is muted, so its saturation is raised to at least
   0.65 unless it is truly grey.
 - Palettes: System (default), Pool, Tea, Lime, Rose, Grape.
-- Each follows the phone's light or dark mode: white tile with dark paint, or
-  dark tile with pale paint.
+- Each follows the phone's light or dark mode: a pale wall with dark paint, or
+  a dark wall with pale paint.
 - `test/contrast_test.dart` measures the rendered pixels. Digits must stay at or
-  above 3:1 on dry tile and under water. Never tune a colour by eye without it.
+  above 3:1 on dry wall and under water. Never tune a colour by eye without it.
 - Sheets use a Material colour scheme from the same seed.
 
 ## Type
@@ -51,7 +55,7 @@ any seed, even one from a wallpaper:
 - Digits: Anybody at weight 850. The font's own width axis fits them to the
   screen; they are never stretched. One line per unit, two digits per line, equal
   cells so the time does not shift as it counts.
-- Digits stand on tile lines, and their height is a whole number of tiles.
+- Digits stand on an invisible grid of about 32 px (`gridUnit`).
 - "TIME UP" uses weight 650 and gets smaller rather than narrower than width 85.
 - Everything else is the system font in Material text styles.
 
@@ -61,7 +65,7 @@ All in `shaders/liquid.frag`, one pass.
 
 - The surface is a band, not a line: we look slightly down on it, so the front
   and back edges show and it reflects the wall.
-- Below it, tiles and digits bend, darken with depth and catch a moving net of
+- Below it, digits bend, darken with depth and catch a moving net of
   light. Bubbles rise. Water climbs the glass at the sides.
 - `WaterPhysics` moves it as four standing waves. The shader draws the same
   formula, so change both together.

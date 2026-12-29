@@ -2,7 +2,7 @@
 
 **Time Flow** is a timer that fills your phone with water, built with Flutter.
 
-The time is painted on pool tiles and water rises over it as the seconds pass. Tilt the phone and it sloshes; turn the phone over and the timer starts again, like an hourglass.
+The time is painted on a sunlit wall and water rises over it as the seconds pass. Tilt the phone and it sloshes; turn the phone over and the timer starts again, like an hourglass.
 
 | Ready | Running | Dark | Time up |
 |---|---|---|---|
@@ -10,7 +10,7 @@ The time is painted on pool tiles and water rises over it as the seconds pass. T
 
 ## ✨ Features
 
-* **💧 Realistic water:** A fragment shader bends the tiles and digits under the surface, colours light by depth, and adds moving light, reflections and bubbles.
+* **💧 Realistic water:** A fragment shader bends the digits under the surface, colours light by depth, and adds moving light, reflections and bubbles.
 * **📱 Tilt and slosh:** The surface stays level with the ground using the **accelerometer**, and moves as standing waves, like water in a tank.
 * **🔄 Flip to restart:** Turn the phone over to reset and start again.
 * **⏱️ Accurate:** The countdown follows the clock, so slow frames cannot make it drift.
