@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -32,15 +33,15 @@ class LiquidPainter extends CustomPainter {
   final Water water;
   final PoolColors colors;
 
-  /// The resting surface in px from the top. Empty is just below the bottom
-  /// edge. Full stops at the top of the screen with the surface still in view,
-  /// so the water meets the edge exactly when time is up.
+  /// The resting surface in px from the top: just outside the screen at both
+  /// ends, so it is dry at the start and full to the top when time is up.
   static double surfaceY(double height, double level) =>
-      ui.lerpDouble(height + 30, 26, level)!;
+      ui.lerpDouble(height + 8, -8, level)!;
 
   @override
   void paint(Canvas canvas, Size size) {
     final physics = water.physics;
+    final level = physics.level;
     int i = 0;
     void put(double v) => shader.setFloat(i++, v);
     void putColor(Color c) {
@@ -53,9 +54,10 @@ class LiquidPainter extends CustomPainter {
     put(size.height);
     put(water.time);
     put(water.flow);
-    put(surfaceY(size.height, physics.level));
-    // The first few drops have nothing to slosh with.
-    final body = (physics.level / 0.06).clamp(0.0, 1.0);
+    put(surfaceY(size.height, level));
+    // Waves fade out at both ends: a few drops have nothing to slosh with, and
+    // a full tank has no room to.
+    final body = math.min(level / 0.06, (1 - level) / 0.04).clamp(0.0, 1.0);
     put(physics.slope * body);
     for (final mode in physics.modes) {
       put(mode * body);

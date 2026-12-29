@@ -21,7 +21,6 @@ uniform sampler2D uDigits;
 out vec4 fragColor;
 
 const float PI = 3.14159265;
-const float BAND = 22.0;  // how much of the surface shows from above, px
 
 float hash(vec2 p) {
   p = fract(p * vec2(0.12334, 0.45621));
@@ -66,17 +65,16 @@ float lightNet(vec2 p, float focus, float t) {
   return clamp((gathered - 0.55) * 0.30, 0.0, 1.5);
 }
 
-// Same formula as WaterPhysics.heightAt. z is 0 at the front glass and 1 at
-// the back wall, which sits higher because we look slightly down on the water.
-float surfaceAt(float x, float z) {
+// Same formula as WaterPhysics.heightAt, plus small ripples.
+float surfaceAt(float x) {
   float u = x / uSize.x;
   float h = -uSlope * (u - 0.5) + uModes.x * cos(PI * u) +
             uModes.y * cos(2.0 * PI * u) + uModes.z * cos(3.0 * PI * u) +
             uModes.w * cos(4.0 * PI * u);
-  float ripple = 1.5 * sin(u * 8.0 + uTime * 1.5 + z * 2.2) +
-                 0.8 * sin(u * 19.0 - uTime * 2.4 + z * 3.7) +
-                 0.4 * sin(u * 43.0 + uTime * 3.9 - z * 5.0);
-  return uSurface - h * uSize.x - ripple * mix(0.35, 1.0, uFlow) - z * BAND;
+  float ripple = 1.5 * sin(u * 8.0 + uTime * 1.5) +
+                 0.8 * sin(u * 19.0 - uTime * 2.4) +
+                 0.4 * sin(u * 43.0 + uTime * 3.9);
+  return uSurface - h * uSize.x - ripple * mix(0.35, 1.0, uFlow);
 }
 
 // Plain wall with daylight from the top left, crossed by soft window bars.
@@ -116,34 +114,17 @@ float bubbles(vec2 p) {
 }
 
 // dry wall, with light thrown up from the water
-vec3 dryWall(vec2 p, float rear) {
-  float d = max(rear - p.y, 0.0);
+vec3 dryWall(vec2 p, float surface) {
+  float d = max(surface - p.y, 0.0);
   vec3 col = back(p);
   col += uShallow * lightNet(vec2(p.x, d * 0.45), 0.8, uTime) *
          mix(0.16, 0.10, uDark) * exp(-d / 70.0);
   return col * (1.0 - 0.10 * exp(-d / 9.0));
 }
 
-// the surface itself, seen from above
-vec3 waterTop(vec2 p, float rear, float front, vec3 absorb) {
-  float z = clamp((front - p.y) / (front - rear), 0.0, 1.0);
-  // slope of the small ripples running across the surface
-  float bump = 0.10 * cos(p.x * 0.052 + uTime * 1.3 + z * 5.0) +
-               0.08 * cos(p.x * 0.097 - uTime * 1.9 - z * 7.0) +
-               0.06 * cos(p.x * 0.210 + uTime * 2.8 + z * 11.0);
-  vec3 sky = mix(mix(uWall, vec3(1), 0.55), mix(uWall, uShallow, 0.45), uDark);
-  vec3 through = back(p + vec2(bump * 26.0, 18.0 * (1.0 - z))) *
-                 exp(-absorb * 0.35) + uShallow * 0.12;
-  vec3 mirror = mix(sky, back(vec2(p.x + bump * 36.0, 2.0 * rear - p.y - 4.0)), 0.55);
-  vec3 col = mix(through, mirror, clamp(mix(0.20, 0.78, pow(z, 1.4)) + bump * 0.7, 0.0, 1.0));
-  // a soft sheen along the ripples
-  col += mix(uShallow, vec3(1), 0.75) * smoothstep(-0.05, 0.24, bump) *
-         sin(PI * z) * mix(0.22, 0.14, uDark);
-  return col * (1.0 - 0.20 * smoothstep(0.88, 1.0, z));
-}
-
-vec3 underWater(vec2 p, float front, float edge, vec3 absorb) {
-  float depth = max(p.y - front, 0.0);
+vec3 underWater(vec2 p, float surface, float edge) {
+  vec3 absorb = -log(clamp(uDeep, 0.03, 0.97));
+  float depth = max(p.y - surface, 0.0);
   vec2 n = vec2(noise(p * 0.020 + vec2(uTime * 0.25, 0.0)),
                 noise(p * 0.024 + vec2(4.0, uTime * 0.2))) - 0.5;
   // Glass on one side, wall on the other: things shift and swell a little,
@@ -188,24 +169,14 @@ vec3 underWater(vec2 p, float front, float edge, vec3 absorb) {
 void main() {
   vec2 p = FlutterFragCoord().xy;
   float edge = min(p.x, uSize.x - p.x);
-  float climb = 9.0 * exp(-edge / 7.0);  // water climbs the glass at the sides
-  float front = surfaceAt(p.x, 0.0) - climb;
-  float rear = surfaceAt(p.x, 1.0) - climb * 0.4;
-  vec3 absorb = -log(clamp(uDeep, 0.03, 0.97));
+  float climb = 6.0 * exp(-edge / 7.0);  // water climbs the glass at the sides
+  float surface = surfaceAt(p.x) - climb;
 
-  // Each part is only worked out where it shows, plus a sliver at the borders
-  // to blend them smoothly.
-  const float SOFT = 0.5;
+  // Blended over a pixel, so the surface line is smooth.
+  float wet = smoothstep(surface - 0.5, surface + 0.5, p.y);
   vec3 col = vec3(0);
-  if (p.y < rear + SOFT) col = dryWall(p, rear);
-  if (p.y > rear - SOFT && p.y < front + SOFT) {
-    col = mix(col, waterTop(p, rear, front, absorb),
-              smoothstep(rear - SOFT, rear + SOFT, p.y));
-  }
-  if (p.y > front - SOFT) {
-    col = mix(col, underWater(p, front, edge, absorb),
-              smoothstep(front - SOFT, front + SOFT, p.y));
-  }
+  if (wet < 1.0) col = dryWall(p, surface);
+  if (wet > 0.0) col = mix(col, underWater(p, surface, edge), wet);
 
   // Too bright to show: keep the hue and move toward white, instead of
   // clipping one channel at a time, which tints highlights pink.
